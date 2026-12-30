@@ -124,12 +124,15 @@ Cloudflare Access on these paths will break Claude's OAuth login flow.
 **Safe paths to protect with CF Access** (optional):
 - `/setup` — AnyList credential setup page
 - `/login` — login/registration page
+- `/auth` — where the login and registration forms are sent. Without this one,
+  anyone can still submit passwords directly, so protect all three together.
 
 ### To configure CF Access path restrictions:
 
 1. In the Cloudflare Zero Trust dashboard, go to **Access > Applications**
 2. Create a new **Self-hosted** application
-3. Set the **Application domain** to `anylist.yourdomain.com/setup`
+3. Add `anylist.yourdomain.com/setup`, `anylist.yourdomain.com/login` and
+   `anylist.yourdomain.com/auth` to that one application, so one sign-in covers all three
 4. Configure your preferred identity provider (Google, GitHub, OTP, etc.)
 5. Create a policy allowing your email address(es)
 

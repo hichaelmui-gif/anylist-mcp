@@ -45,6 +45,8 @@ function validateEnv() {
 // ── Express app setup ─────────────────────────────────────────────────────────
 
 const app = express();
+// See the note on caseSensitive in auth/oauth.js.
+app.enable("case sensitive routing");
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
@@ -60,6 +62,7 @@ app.use(session({
   saveUninitialized: false,
   cookie: {
     httpOnly: true,
+    sameSite: "lax",
     // secure=true only when the request actually arrived over HTTPS (via proxy).
     // When testing locally over plain HTTP this will be false, allowing cookies to work.
     secure: "auto",
@@ -78,7 +81,8 @@ app.use((_req, res, next) => {
 app.use((req, res, next) => {
   const start = Date.now();
   res.on("finish", () => {
-    const body = req.method === "POST" && (req.path === "/sse" || req.path === "/mcp") && req.body
+    // Bodies hold shopping lists and recipes: leave them out unless debugging.
+    const body = process.env.LOG_REQUEST_BODIES === "true" && req.method === "POST" && (req.path === "/sse" || req.path === "/mcp") && req.body
       ? " body:" + JSON.stringify(req.body).slice(0, 200)
       : "";
     console.log(`${req.method} ${req.path} → ${res.statusCode} (${Date.now() - start}ms) session:${req.session?.id?.slice(0, 8) ?? "none"} user:${req.session?.userId ?? "-"}${body}`);
@@ -139,6 +143,10 @@ app.get("/health", (req, res) => {
 // ── OAuth + onboarding routes ─────────────────────────────────────────────────
 
 app.use(oauthRouter);
+// The OAuth endpoints answer under /mcp too, for clients that look there. The
+// sign-in forms don't need to, and a second copy would escape any access rule
+// placed on /auth.
+app.use("/mcp/auth", (_req, res) => res.status(404).end());
 app.use("/mcp", oauthRouter);
 app.use(onboardingRouter);
 
@@ -213,7 +221,7 @@ function makeSseConnectHandler(postEndpoint) {
       const transport = new SSEServerTransport(postEndpoint, res);
       const sessionId = transport.sessionId;
       const mcpServer = createMcpServer(req.userId);
-      mcpSessions.set(sessionId, { server: mcpServer, transport, userId: req.userId });
+      mcpSessions.set(sessionId, { server: mcpServer, transport, userId: req.userId, endsWithConnection: true });
       transport.onclose = () => { mcpSessions.delete(sessionId); };
       await mcpServer.connect(transport); // connect() calls transport.start() internally
     } catch (err) {
@@ -242,7 +250,11 @@ app.post("/messages", requireBearerToken, handleSseMessage);
 
 // ── Cleanup job ───────────────────────────────────────────────────────────────
 
-setInterval(deleteExpiredTokens, 60 * 60 * 1000); // hourly
+setInterval(() => {
+  deleteExpiredTokens();
+  const closed = mcpSessions.sweep();
+  if (closed) console.log(`Closed ${closed} idle MCP session(s)`);
+}, 60 * 60 * 1000); // hourly
 
 // ── Start server ──────────────────────────────────────────────────────────────
 

@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { getUserByEmail, createUser, isEmailAllowed } from "../../db.js";
 
 const SALT_ROUNDS = 12;
+const MIN_PASSWORD_LENGTH = 12;
 
 /**
  * Register a new user with email + password.
@@ -16,6 +17,9 @@ export async function registerWithPassword(email, password) {
   const existing = getUserByEmail(email);
   if (existing) {
     throw new Error("An account with this email already exists.");
+  }
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`Choose a password of at least ${MIN_PASSWORD_LENGTH} characters.`);
   }
   const pwHash = await bcrypt.hash(password, SALT_ROUNDS);
   return createUser({ id: randomUUID(), email, pwHash });

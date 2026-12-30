@@ -7,7 +7,7 @@ import { upsertAnyListCredentials, getAnyListCredentials } from "./db.js";
 import { evictSession } from "./session-manager.js";
 import { basePath } from "./auth/oauth.js";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 // GET /setup — show the AnyList credentials form
 router.get("/setup", (req, res) => {

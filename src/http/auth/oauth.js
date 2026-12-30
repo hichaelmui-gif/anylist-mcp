@@ -16,6 +16,7 @@ import {
 import { loginWithPassword, registerWithPassword } from "./providers/password.js";
 import { loginWithGoogle, isGoogleEnabled } from "./providers/google.js";
 import { isRedirectUriAllowed } from "../security.js";
+import { createRateLimiter } from "../rate-limit.js";
 
 function renderLogin(res, error = "") {
   res.render("login", {
@@ -25,7 +26,17 @@ function renderLogin(res, error = "") {
   });
 }
 
-const router = Router();
+// Case-sensitive, so that a path rule in front of this server (Cloudflare
+// Access on /auth, say) can't be sidestepped by asking for /AUTH.
+const router = Router({ caseSensitive: true });
+
+// Sign-in and registration share one budget: both let a stranger test emails
+// and passwords, and both cost a bcrypt hash.
+const FIFTEEN_MINUTES = 15 * 60 * 1000;
+const signInLimit = createRateLimiter({ windowMs: FIFTEEN_MINUTES, maxPerIp: 10, maxTotal: 50 });
+// Client registration and authorize each store a record for an unknown caller.
+// Claude's servers share addresses, so this is generous.
+const oauthStartLimit = createRateLimiter({ windowMs: FIFTEEN_MINUTES, maxPerIp: 60, maxTotal: 300 });
 
 // BASE_URL is optional: if not set, derive from the incoming request so the
 // server works behind any proxy (including a Cloudflare quick tunnel) without
@@ -77,7 +88,7 @@ router.get(["/.well-known/oauth-protected-resource", "/.well-known/oauth-protect
 
 // ── Dynamic Client Registration (RFC 7591) ────────────────────────────────────
 // Home ASsistent expects /register, but Claude expects /oauth/register, so we support both.
-router.post(["/oauth/register", "/register"], (req, res) => {
+router.post(["/oauth/register", "/register"], oauthStartLimit, (req, res) => {
   const { redirect_uris, client_name, scope } = req.body || {};
   const clientId = randomUUID();
   const redirectUri = Array.isArray(redirect_uris) ? redirect_uris[0] : redirect_uris || null;
@@ -99,7 +110,7 @@ router.post(["/oauth/register", "/register"], (req, res) => {
 // ── Authorization Endpoint ────────────────────────────────────────────────────
 // Home ASsistent expects /authorize, but Claude expects /oauth/authorize, so we support both.
 
-router.get(["/oauth/authorize", "/authorize"], (req, res) => {
+router.get(["/oauth/authorize", "/authorize"], oauthStartLimit, (req, res) => {
   const { client_id, redirect_uri, state, code_challenge, code_challenge_method, scope } = req.query;
 
   if (!client_id) {
@@ -277,7 +288,7 @@ async function handleClientCredentialsGrant(req, res) {
 
 // ── Login / Registration form handlers ───────────────────────────────────────
 
-router.post("/auth/login", async (req, res) => {
+router.post("/auth/login", signInLimit, async (req, res) => {
   const { email, password } = req.body || {};
   console.log(`[auth] login attempt: ${email}`);
   if (!email || !password) {
@@ -293,7 +304,7 @@ router.post("/auth/login", async (req, res) => {
   }
 });
 
-router.post("/auth/register", async (req, res) => {
+router.post("/auth/register", signInLimit, async (req, res) => {
   const { email, password } = req.body || {};
   console.log(`[auth] register attempt: ${email}`);
   if (!email || !password) {
@@ -309,7 +320,7 @@ router.post("/auth/register", async (req, res) => {
   }
 });
 
-router.post("/auth/google", async (req, res) => {
+router.post("/auth/google", signInLimit, async (req, res) => {
   const { credential } = req.body || {};
   try {
     const user = await loginWithGoogle(credential);
