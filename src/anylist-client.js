@@ -160,7 +160,6 @@ class AnyListClient {
   /** Set only the fields given, so an undo leaves alone what others changed since. */
   async _setItemFields(listId, itemId, { quantity, details, checked, storeIds }) {
     const { item } = await this._currentItem(listId, itemId);
-    // First, because it sends the whole item; the rest touch one field each.
     if (quantity !== undefined && quantityText(item.quantity) !== quantityText(quantity)) {
       await setItemQuantity(this.client, listId, itemId, quantity);
     }

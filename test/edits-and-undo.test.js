@@ -32,12 +32,18 @@ describe('edits and undo', () => {
       if (handlerId === 'add-shopping-list-item') list().items.push(op.listItem);
       else if (index === -1) continue;
       else if (handlerId === 'remove-shopping-list-item') list().items.splice(index, 1);
-      else if (handlerId === 'update-list-item') list().items[index] = op.listItem;
       else {
         const target = list().items[index];
         if (handlerId === 'set-list-item-checked') target.checked = op.updatedValue === 'y';
         if (handlerId === 'set-list-item-details') target.details = op.updatedValue;
-        // set-list-item-quantity is left out: it doesn't change what the apps show.
+        // As the real AnyList does, ignore set-list-item-quantity and update-list-item.
+        if (handlerId === 'set-list-item-quantity-v2') {
+          target.quantityPb = op.listItem.quantityPb;
+          target.deprecatedQuantity = op.listItem.deprecatedQuantity;
+        }
+        if (handlerId === 'set-item-quantity-should-override-ingredient-quantity') {
+          target.itemQuantityShouldOverrideIngredientQuantity = op.listItem.itemQuantityShouldOverrideIngredientQuantity;
+        }
         if (handlerId === 'add-list-item-store-id') target.storeIds = [...(target.storeIds || []), op.updatedValue];
         if (handlerId === 'remove-list-item-store-id') target.storeIds = target.storeIds.filter((s) => s !== op.updatedValue);
       }

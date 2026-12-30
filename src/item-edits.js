@@ -21,8 +21,8 @@ export function quantityText(quantity) {
 
 /**
  * The item exactly as AnyList sent it. anylist-js's own Item keeps only some
- * fields, so anything that sends a whole item back must start from this, or
- * the item loses its photo, prices and link to a recipe.
+ * fields, so an item restored from that would lose its photo, prices and link
+ * to a recipe.
  */
 export async function wholeItem(anyList, listId, itemId) {
   const find = () => anyList._userData.shoppingLists.get(listId)?.items.find((i) => i.identifier === itemId);
@@ -49,31 +49,37 @@ async function sendItem(anyList, listId, handlerId, message) {
 /**
  * Change an existing item's quantity; "" clears it.
  *
- * AnyList's single-field operation (Item.save() in anylist-js) sets an old
- * field that the apps don't show, so this sends the whole item instead. It then
- * reads the item back, because AnyList answers 200 to changes it ignores.
+ * Uses the operations AnyList's own web app sends, as recorded in aioanylist
+ * (MIT, https://github.com/BookCatKid/aioanylist). Neither Item.save()'s
+ * set-list-item-quantity nor a whole-item update-list-item works: AnyList
+ * answers 200 to both and changes nothing the apps show. So the quantity is
+ * then read back.
  */
 export async function setItemQuantity(anyList, listId, itemId, quantity) {
+  const { protobuf: pb } = anyList;
   const text = quantityText(quantity);
-  await anyList.getLists(); // the whole item goes back, so it must be current
-  const item = await wholeItem(anyList, listId, itemId);
+  const { name, ingredients } = await wholeItem(anyList, listId, itemId);
   const [, amount, unit] = /^(\d+(?:[.,]\d+)?)\s*(.*)$/.exec(text) || [];
-  item.quantityPb = text
-    ? new anyList.protobuf.PBItemQuantity({ rawQuantity: text, ...(amount && { amount }), ...(unit && { unit }) })
-    : null;
-  item.deprecatedQuantity = null;
+  const quantityPb = new pb.PBItemQuantity({ ...(text && { rawQuantity: text }), ...(amount && { amount }), ...(unit && { unit }) });
+
+  await sendItem(anyList, listId, 'set-list-item-quantity-v2', new pb.ListItem({
+    identifier: itemId, listId, quantityPb, ...(text && { deprecatedQuantity: text }),
+  }));
   // Otherwise an item that came from a recipe goes on showing the recipe's amount.
-  if (item.ingredients.length) item.itemQuantityShouldOverrideIngredientQuantity = Boolean(text);
-  await sendItem(anyList, listId, 'update-list-item', item);
+  if (ingredients.length) {
+    await sendItem(anyList, listId, 'set-item-quantity-should-override-ingredient-quantity', new pb.ListItem({
+      identifier: itemId, listId, itemQuantityShouldOverrideIngredientQuantity: Boolean(text),
+    }));
+  }
 
   for (const wait of [0, 500, 1500]) {
     if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
     anyList._userDataStale = true; // read from AnyList, not from our copy
     await anyList.getLists();
-    const saved = anyList.getListById(listId)?.getItemById(itemId);
-    if (saved && quantityText(saved.quantity) === text) return;
+    const saved = await wholeItem(anyList, listId, itemId);
+    if (quantityText(saved.quantityPb?.rawQuantity) === text) return;
   }
-  throw new Error(`AnyList didn't keep the new quantity for "${item.name}"`);
+  throw new Error(`AnyList didn't keep the new quantity for "${name}"`);
 }
 
 /** Put a deleted item back as it was. It gets a new id, since AnyList has retired the old one. */
