@@ -1,6 +1,7 @@
 import path from 'node:path';
 import AnyList from '../anylist-js/lib/index.js';
 import { normalizeRecipe } from './recipe-normalizer.js';
+import { findItem, quantityText, restoreItem, setItemQuantity, wholeItem } from './item-edits.js';
 
 class AnyListClient {
   /**
@@ -15,6 +16,11 @@ class AnyListClient {
     this._password = password || null;
     this.defaultListName = defaultListName || process.env.ANYLIST_LIST_NAME || null;
     this._storageDir = storageDir || null;
+  }
+
+  /** Names the AnyList account, for change-history.js. */
+  get accountKey() {
+    return (this._username || process.env.ANYLIST_USERNAME || '').trim().toLowerCase();
   }
 
   async connect(listName = null) {
@@ -139,72 +145,75 @@ class AnyListClient {
     }));
   }
 
-  // Known limitation: quantity only sticks for NEW items (set via _encode during
-  // creation, below). For an existing item we fall back to existingItem.save(),
-  // which emits a `set-list-item-quantity` op — that handler does NOT populate
-  // quantityPb.rawQuantity, so the AnyList apps render no quantity change even
-  // though this server reports success. Fixing it needs a full `update-list-item`
-  // op (see Item.assignToCustomCategory), which is unsafe until Item._encode
-  // round-trips recipeId / rawIngredient / prices / photoIds. Workaround for
-  // callers: delete the item and re-add it with the new quantity.
-  async addItem(list, itemName, quantity = 1, notes = null, category = "other", store = null) {
+  // Methods that change something return an `undo` step for change-history.js:
+  // a function taking the client to use, or undefined if nothing changed.
+
+  /** An item in AnyList's current data, wherever its list now stands. */
+  async _currentItem(listId, itemId) {
+    await this.client.getLists();
+    const list = this.client.getListById(listId);
+    const item = list?.getItemById(itemId);
+    if (!item) throw new Error('The item is no longer on the list');
+    return { list, item };
+  }
+
+  /** Set only the fields given, so an undo leaves alone what others changed since. */
+  async _setItemFields(listId, itemId, { quantity, details, checked, storeIds }) {
+    const { item } = await this._currentItem(listId, itemId);
+    // First, because it sends the whole item; the rest touch one field each.
+    if (quantity !== undefined && quantityText(item.quantity) !== quantityText(quantity)) {
+      await setItemQuantity(this.client, listId, itemId, quantity);
+    }
+    if (details !== undefined && (item.details || '') !== (details || '')) item.details = details || '';
+    if (checked !== undefined && Boolean(item.checked) !== checked) item.checked = checked;
+    if (item._fieldsToUpdate.length) await item.save();
+    if (storeIds !== undefined) await item.setStores(storeIds);
+  }
+
+  /**
+   * Add an item. One of that name already on the list is updated instead: a
+   * ticked one is unticked, and quantity and notes change only if given, so
+   * that "add milk" can't wipe a "500 ml" already there.
+   *
+   * Returns { outcome: 'added' | 'restored' | 'updated' | 'unchanged', name,
+   * quantity, previousQuantity, undo }.
+   */
+  async addItem(list, itemName, quantity = null, notes = null, category = "other", store = null) {
     try {
-      // First, check if item already exists
-      const existingItem = list.getItemByName(itemName);
-      let item = existingItem;
+      const existing = findItem(list, itemName);
+      if (existing) return await this._updateExisting(list, existing, quantity, notes, store);
 
-      if (existingItem) {
-        // Item exists - check if it's checked (completed)
-
-        if (existingItem.checked) {
-          // Uncheck the item to make it active again
-          existingItem.checked = false;
-          existingItem.quantity = quantity; // Update quantity if needed
-          if (notes !== null) {
-            existingItem.details = notes;
-          }
-
-          console.error(`Unchecked existing item: ${existingItem.name}`);
-          await existingItem.save();
-        } else {
-
-          // Item already exists and is unchecked, no action needed
-          console.error(`Item "${itemName}" already exists and is active`);
-          existingItem.quantity = quantity;
-          if (notes !== null) {
-            existingItem.details = notes;
-          }
-          // Category not used if item already has a category
-
-          await existingItem.save();
-        }
-      } else {
-        // Item doesn't exist, create new one
-        const itemOptions = { name: itemName };
-        if (notes !== null) {
-          itemOptions.details = notes;
-        }
-        if (category !== "other") {
-          itemOptions.categoryMatchId = category;
-        }
-        // Carry the quantity through creation so it lands in quantityPb.rawQuantity
-        // (List.addItem encodes the item). Bare "1" is AnyList's default, so skip it.
-        const rawQuantity = quantity == null ? "" : String(quantity).trim();
-        if (rawQuantity !== "" && rawQuantity !== "1") {
-          itemOptions.quantity = rawQuantity;
-        }
-
-        const newItem = this.client.createItem(itemOptions);
-        await list.addItem(newItem);
-        item = newItem;
-
-        console.error(`Added new item: ${newItem.name}`);
+      const itemOptions = { name: itemName };
+      if (notes !== null) {
+        itemOptions.details = notes;
+      }
+      if (category !== "other") {
+        itemOptions.categoryMatchId = category;
+      }
+      // Carry the quantity through creation so it lands in quantityPb.rawQuantity
+      // (List.addItem encodes the item). Bare "1" is AnyList's default, so skip it.
+      const rawQuantity = quantityText(quantity);
+      if (rawQuantity !== "" && rawQuantity !== "1") {
+        itemOptions.quantity = rawQuantity;
       }
 
+      const newItem = this.client.createItem(itemOptions);
+      await list.addItem(newItem);
+      console.error(`Added new item: ${newItem.name}`);
       if (store) {
-        await this._setStore(list, item, store);
+        await this._setStore(list, newItem, store);
       }
 
+      const { identifier } = newItem;
+      return {
+        outcome: 'added',
+        name: newItem.name,
+        quantity: rawQuantity,
+        undo: async (client) => {
+          const current = await client._currentItem(list.identifier, identifier);
+          await current.list.removeItem(current.item);
+        },
+      };
     } catch (error) {
       const wrappedError = new Error(`Failed to add item "${itemName}": ${error.message}`);
       console.error(wrappedError.message);
@@ -212,9 +221,60 @@ class AnyListClient {
     }
   }
 
+  async _updateExisting(list, item, quantity, notes, store) {
+    const before = {
+      quantity: quantityText(item.quantity),
+      details: item.details || '',
+      checked: Boolean(item.checked),
+      storeIds: [...item.storeIds],
+    };
+    const changes = {};
+    const wanted = quantityText(quantity);
+    if (before.checked) {
+      changes.checked = false;
+      // A ticked item is from an earlier shop, and so is its quantity.
+      changes.quantity = wanted === "1" ? "" : wanted;
+    } else if (wanted !== "" && !(wanted === "1" && before.quantity === "")) {
+      changes.quantity = wanted;
+    }
+    if (notes !== null) changes.details = notes;
+    if (store) changes.storeIds = [this._storeByName(list, store).identifier];
+
+    for (const key of Object.keys(changes)) {
+      if (JSON.stringify(changes[key]) === JSON.stringify(before[key])) delete changes[key];
+    }
+    const result = { name: item.name, previousQuantity: before.quantity, quantity: changes.quantity ?? before.quantity };
+    if (!Object.keys(changes).length) return { ...result, outcome: 'unchanged' };
+
+    await this._setItemFields(list.identifier, item.identifier, changes);
+    console.error(`Updated item: ${item.name}`);
+    const undone = Object.fromEntries(Object.keys(changes).map((key) => [key, before[key]]));
+    return {
+      ...result,
+      outcome: before.checked ? 'restored' : 'updated',
+      undo: (client) => client._setItemFields(list.identifier, item.identifier, undone),
+    };
+  }
+
+  /** Change the quantity of an item already on the list; "" clears it. */
+  async setQuantity(list, itemName, quantity) {
+    try {
+      const item = findItem(list, itemName);
+      if (!item) throw new Error(`Item "${itemName}" not found in list`);
+      const before = quantityText(item.quantity);
+      const wanted = quantityText(quantity);
+      const result = { name: item.name, previousQuantity: before, quantity: wanted };
+      if (before === wanted) return result;
+      await setItemQuantity(this.client, list.identifier, item.identifier, wanted);
+      return { ...result, undo: (client) => client._setItemFields(list.identifier, item.identifier, { quantity: before }) };
+    } catch (error) {
+      throw new Error(`Failed to set quantity of "${itemName}": ${error.message}`);
+    }
+  }
+
   async deleteItem(list, itemName) {
     try {
-      const existingItem = list.getItemByName(itemName);
+      const existingItem = findItem(list, itemName);
 
       if (!existingItem) {
         const error = new Error(`Item "${itemName}" not found in list, so can't delete it`);
@@ -222,8 +282,10 @@ class AnyListClient {
         throw error;
       }
 
+      const saved = await wholeItem(this.client, list.identifier, existingItem.identifier);
       await list.removeItem(existingItem);
       console.error(`Deleted item: ${existingItem.name}`);
+      return { name: existingItem.name, undo: (client) => restoreItem(client.client, list.identifier, saved) };
 
     } catch (error) {
       const wrappedError = new Error(`Failed to delete item "${itemName}": ${error.message}`);
@@ -233,51 +295,36 @@ class AnyListClient {
   }
 
   async removeItem(list, itemName) {
-    try {
-      // Find the item by name
-      const existingItem = list.getItemByName(itemName);
-
-      if (!existingItem) {
-        const error = new Error(`Item "${itemName}" not found in list, so can't check it`);
-        console.error(error.message);
-        throw error;
-      }
-
-      // Check the item (mark as completed) instead of deleting
-      if (!existingItem.checked) {
-        existingItem.checked = true;
-        await existingItem.save();
-        console.error(`Checked off item: ${existingItem.name}`);
-      } else {
-        console.error(`Item "${itemName}" is already checked off`);
-      }
-    } catch (error) {
-      const wrappedError = new Error(`Failed to remove item "${itemName}": ${error.message}`);
-      console.error(wrappedError.message);
-      throw wrappedError;
-    }
+    return this._setChecked(list, itemName, true);
   }
 
   async uncheckItem(list, itemName) {
+    return this._setChecked(list, itemName, false);
+  }
+
+  // Ticks or unticks an item. No-op if it is already that way.
+  async _setChecked(list, itemName, checked) {
+    const verb = checked ? 'check' : 'uncheck';
     try {
-      const existingItem = list.getItemByName(itemName);
+      const existingItem = findItem(list, itemName, { preferChecked: !checked });
 
       if (!existingItem) {
-        const error = new Error(`Item "${itemName}" not found in list, so can't uncheck it`);
+        const error = new Error(`Item "${itemName}" not found in list, so can't ${verb} it`);
         console.error(error.message);
         throw error;
       }
 
-      // Uncheck the item (mark as active again). No-op if already unchecked.
-      if (existingItem.checked) {
-        existingItem.checked = false;
-        await existingItem.save();
-        console.error(`Unchecked item: ${existingItem.name}`);
-      } else {
-        console.error(`Item "${itemName}" is already unchecked`);
+      const { name, identifier } = existingItem;
+      if (Boolean(existingItem.checked) === checked) {
+        console.error(`Item "${itemName}" is already ${verb}ed`);
+        return { name };
       }
+      existingItem.checked = checked;
+      await existingItem.save();
+      console.error(`${checked ? 'Checked off' : 'Unchecked'} item: ${name}`);
+      return { name, undo: (client) => client._setItemFields(list.identifier, identifier, { checked: !checked }) };
     } catch (error) {
-      const wrappedError = new Error(`Failed to uncheck item "${itemName}": ${error.message}`);
+      const wrappedError = new Error(`Failed to ${verb} item "${itemName}": ${error.message}`);
       console.error(wrappedError.message);
       throw wrappedError;
     }
@@ -341,24 +388,26 @@ class AnyListClient {
   // ===== STORES =====
 
   async setItemStore(list, itemName, storeName) {
-    const item = list.getItemByName(itemName);
+    const item = findItem(list, itemName);
     if (!item) {
       throw new Error(`Item "${itemName}" not found in list`);
     }
+    const storeIds = [...item.storeIds];
     await this._setStore(list, item, storeName);
+    return { name: item.name, undo: (client) => client._setItemFields(list.identifier, item.identifier, { storeIds }) };
+  }
+
+  _storeByName(list, storeName) {
+    const store = list.findStoreByName(storeName);
+    if (!store) {
+      const available = (list.stores || []).map(s => s.name).join(', ') || 'none';
+      throw new Error(`Store "${storeName}" not found. Available stores: ${available}`);
+    }
+    return store;
   }
 
   async _setStore(list, item, storeName) {
-    let storeIds = [];
-    if (storeName) {
-      const store = list.findStoreByName(storeName);
-      if (!store) {
-        const available = (list.stores || []).map(s => s.name).join(', ') || 'none';
-        throw new Error(`Store "${storeName}" not found. Available stores: ${available}`);
-      }
-      storeIds = [store.identifier];
-    }
-    await item.setStores(storeIds);
+    await item.setStores(storeName ? [this._storeByName(list, storeName).identifier] : []);
   }
 
   async createStore(list, storeName) {
@@ -495,6 +544,7 @@ class AnyListClient {
           isPremiumUser: decoded.isPremiumUser,
           freeImportsRemaining: decoded.freeRecipeImportsRemainingCount,
           method: 'native',
+          undo: (client) => client._deleteRecipeById(recipe.identifier),
         };
       }
       nativeError = decoded.siteSpecificHelpText || 'Native import returned no recipe';
@@ -527,6 +577,7 @@ class AnyListClient {
         source: normalized.sourceName || null,
         sourceUrl: normalized.sourceUrl || url,
         method: 'normalizer',
+        undo: created.undo,
       };
     } catch (fallbackError) {
       throw new Error(`Failed to import recipe from URL: native import failed (${nativeError}), normalizer also failed (${fallbackError.message})`);
@@ -558,7 +609,11 @@ class AnyListClient {
       const recipe = await this.client.createRecipe(recipeObj);
       await recipe.save();
       console.error(`Created recipe: ${recipe.name}`);
-      return { identifier: recipe.identifier, name: recipe.name };
+      return {
+        identifier: recipe.identifier,
+        name: recipe.name,
+        undo: (client) => client._deleteRecipeById(recipe.identifier),
+      };
     } catch (error) {
       throw new Error(`Failed to create recipe: ${error.message}`);
     }
@@ -600,34 +655,12 @@ class AnyListClient {
         throw new Error(`Cannot rename to "${fields.name}": a recipe with that name already exists.`);
       }
 
-      // Start from every existing field so nothing is lost on save, then
-      // override only the provided fields. Existing ingredients are serialized
-      // via toJSON() to preserve their identifiers and headings.
-      const merged = {
-        identifier: existing.identifier,
-        name: existing.name,
-        note: existing.note,
-        sourceName: existing.sourceName,
-        sourceUrl: existing.sourceUrl,
-        prepTime: existing.prepTime,
-        cookTime: existing.cookTime,
-        servings: existing.servings,
-        rating: existing.rating,
-        nutritionalInfo: existing.nutritionalInfo,
-        scaleFactor: existing.scaleFactor,
-        paprikaIdentifier: existing.paprikaIdentifier,
-        creationTimestamp: existing.creationTimestamp,
-        photoIds: existing.photoIds,
-        photoUrls: existing.photoUrls,
-        preparationSteps: existing.preparationSteps,
-        ingredients: existing.ingredients.map(i => i.toJSON()),
-      };
-
+      const changes = {};
       for (const key of ['name', 'note', 'sourceName', 'sourceUrl', 'prepTime', 'cookTime', 'servings', 'preparationSteps']) {
-        if (fields[key] !== undefined) merged[key] = fields[key];
+        if (fields[key] !== undefined) changes[key] = fields[key];
       }
       if (fields.ingredients !== undefined) {
-        merged.ingredients = fields.ingredients.map(i => ({
+        changes.ingredients = fields.ingredients.map(i => ({
           rawIngredient: typeof i === 'string' ? i : i.rawIngredient || `${i.quantity || ''} ${i.name || ''}`.trim(),
           name: typeof i === 'string' ? i : (i.name || i.rawIngredient || null),
           quantity: typeof i === 'string' ? null : i.quantity || null,
@@ -635,13 +668,68 @@ class AnyListClient {
         }));
       }
 
-      const recipe = await this.client.createRecipe(merged);
+      const old = this._recipeFields(existing);
+      const recipe = await this.client.createRecipe({ ...old, ...changes });
       await recipe.save();
       console.error(`Updated recipe: ${recipe.name}`);
-      return { identifier: recipe.identifier, name: recipe.name };
+      const undone = Object.fromEntries(Object.keys(changes).map((key) => [key, old[key]]));
+      return {
+        identifier: recipe.identifier,
+        name: recipe.name,
+        // Only the changed fields go back, so a photo added since stays.
+        undo: async (client) => {
+          const current = (await client.client.getRecipes(true)).find(r => r.identifier === existing.identifier);
+          if (!current) throw new Error(`Recipe "${recipe.name}" no longer exists`);
+          await (await client.client.createRecipe({ ...client._recipeFields(current), ...undone })).save();
+        },
+      };
     } catch (error) {
       throw new Error(`Failed to update recipe: ${error.message}`);
     }
+  }
+
+  // Every field of a recipe, so that saving it again loses nothing. Ingredients
+  // go through toJSON() to keep their identifiers and headings.
+  _recipeFields(recipe) {
+    return {
+      identifier: recipe.identifier,
+      name: recipe.name,
+      note: recipe.note,
+      sourceName: recipe.sourceName,
+      sourceUrl: recipe.sourceUrl,
+      prepTime: recipe.prepTime,
+      cookTime: recipe.cookTime,
+      servings: recipe.servings,
+      rating: recipe.rating,
+      nutritionalInfo: recipe.nutritionalInfo,
+      scaleFactor: recipe.scaleFactor,
+      paprikaIdentifier: recipe.paprikaIdentifier,
+      creationTimestamp: recipe.creationTimestamp,
+      photoIds: recipe.photoIds,
+      photoUrls: recipe.photoUrls,
+      preparationSteps: recipe.preparationSteps,
+      ingredients: recipe.ingredients.map(i => i.toJSON()),
+    };
+  }
+
+  async _deleteRecipeById(identifier) {
+    const recipe = (await this.client.getRecipes(true)).find(r => r.identifier === identifier);
+    if (!recipe) throw new Error('The recipe no longer exists');
+    await recipe.delete();
+  }
+
+  // Saves a deleted recipe again under its old id, which keeps its meal plan
+  // links. If AnyList won't take that id back, it gets a new one.
+  async _restoreRecipe(fields) {
+    const exists = async (id) => {
+      this.client._userDataStale = true;
+      return (await this.client.getRecipes(true)).some(r => r.identifier === id);
+    };
+    await (await this.client.createRecipe(fields)).save();
+    if (await exists(fields.identifier)) return;
+    const copy = await this.client.createRecipe({ ...fields, identifier: undefined });
+    await copy.save();
+    if (!await exists(copy.identifier)) throw new Error(`AnyList didn't take back the recipe "${fields.name}"`);
   }
 
   async deleteRecipe(recipeName) {
@@ -654,8 +742,10 @@ class AnyListClient {
       if (!recipe) {
         throw new Error(`Recipe "${recipeName}" not found`);
       }
+      const fields = this._recipeFields(recipe);
       await recipe.delete();
       console.error(`Deleted recipe: ${recipe.name}`);
+      return { name: recipe.name, undo: (client) => client._restoreRecipe(fields) };
     } catch (error) {
       throw new Error(`Failed to delete recipe: ${error.message}`);
     }
@@ -714,7 +804,7 @@ class AnyListClient {
       const event = await this.client.createEvent(eventObj);
       await event.save();
       console.error(`Created meal plan event for ${date}`);
-      return { identifier: event.identifier, date: date };
+      return { identifier: event.identifier, date: date, undo: (client) => client.deleteMealPlanEvent(event.identifier) };
     } catch (error) {
       throw new Error(`Failed to create meal plan event: ${error.message}`);
     }
@@ -730,8 +820,10 @@ class AnyListClient {
       if (!event) {
         throw new Error(`Meal plan event "${eventId}" not found`);
       }
+      const { identifier, logicalTimestamp, calendarId, ...fields } = event.toJSON();
       await event.delete();
       console.error(`Deleted meal plan event: ${eventId}`);
+      return { undo: async (client) => (await client.client.createEvent(fields)).save() };
     } catch (error) {
       throw new Error(`Failed to delete meal plan event: ${error.message}`);
     }
@@ -812,7 +904,7 @@ class AnyListClient {
       const collection = await this.client.createRecipeCollection({ name, recipeIds });
       await collection.save();
       console.error(`Created recipe collection: ${name}`);
-      return { identifier: collection.identifier, name: collection.name };
+      return { identifier: collection.identifier, name: collection.name, undo: (client) => client.deleteRecipeCollection(name) };
     } catch (error) {
       throw new Error(`Failed to create recipe collection: ${error.message}`);
     }
@@ -826,8 +918,10 @@ class AnyListClient {
       const collections = await this.client.getRecipeCollections(true);
       const collection = collections.find(c => c.name && c.name.toLowerCase() === name.toLowerCase());
       if (!collection) throw new Error(`Recipe collection "${name}" not found`);
+      const { name: savedName, recipeIds } = collection;
       await collection.delete();
       console.error(`Deleted recipe collection: ${name}`);
+      return { undo: async (client) => (await client.client.createRecipeCollection({ name: savedName, recipeIds })).save() };
     } catch (error) {
       throw new Error(`Failed to delete recipe collection: ${error.message}`);
     }

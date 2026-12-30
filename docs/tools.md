@@ -1,6 +1,6 @@
 # Tool Reference
 
-Functionality is organized into **5 domain-grouped tools**. Every domain tool takes an `action` enum plus action-specific parameters.
+Functionality is organized into **5 domain-grouped tools**, plus `undo_last_change`. Every domain tool takes an `action` enum plus action-specific parameters.
 
 ```json
 { "name": "shopping", "arguments": { "action": "add_item", "name": "Milk", "quantity": 2 } }
@@ -27,7 +27,7 @@ Manage shopping lists and items.
 | `action` | enum | Yes | See actions below |
 | `list_name` | string | No | Target list (defaults to configured default) |
 | `name` | string | For item actions | Item name |
-| `quantity` | number | No | Item quantity (add_item only, default 1) |
+| `quantity` | number or string | For set_quantity | Item quantity, e.g. `2` or `"500 g"` (add_item, set_quantity) |
 | `notes` | string | No | Item notes (add_item only) |
 | `include_checked` | boolean | No | Include checked-off items (list_items only) |
 | `include_notes` | boolean | No | Include item notes in output (list_items only) |
@@ -46,13 +46,20 @@ Manage shopping lists and items.
 // Add an item
 { "name": "shopping", "arguments": { "action": "add_item", "name": "Eggs", "quantity": 2, "notes": "organic", "store": "Costco"} }
 
+// Adding an item that is already there updates it. Its quantity and notes change
+// only if you give new ones; a checked-off item comes back without its old quantity.
+
+// Change the quantity of an item already on the list
+{ "name": "shopping", "arguments": { "action": "set_quantity", "name": "Eggs", "quantity": 12 } }
+
 // Check off an item (supports partial name matching)
 { "name": "shopping", "arguments": { "action": "check_item", "name": "Eggs" } }
 
 // Uncheck a checked-off item (supports partial matching against checked items)
 { "name": "shopping", "arguments": { "action": "uncheck_item", "name": "Eggs" } }
 
-// Delete an item permanently
+// Delete an item permanently. Needs the item's exact name, ignoring capitals:
+// "milk" won't delete "Milk chocolate"
 { "name": "shopping", "arguments": { "action": "delete_item", "name": "Eggs" } }
 
 // Get favorite items for a list
@@ -197,6 +204,20 @@ Organize recipes into named collections.
     "recipe_names": ["Simple Pasta", "Chicken Tikka Masala"]
 } }
 ```
+
+---
+
+## `undo_last_change`
+
+Reverses the latest change made through this server to lists, recipes, the meal plan or collections. Takes no parameters. A batch from `add_items` counts as one change. Call it again to go back further, up to 20 changes.
+
+```json
+{ "name": "undo_last_change", "arguments": {} }
+```
+
+- It doesn't cover changes made in the AnyList app.
+- Changes are remembered in memory, separately for each AnyList account, and forgotten when the server restarts.
+- A restored recipe isn't put back into its collections.
 
 ---
 

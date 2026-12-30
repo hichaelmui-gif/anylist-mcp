@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { textResponse, errorResponse } from "./helpers.js";
 import { createElicitationHelpers } from "./elicitation.js";
+import { rememberChange } from "../change-history.js";
 
 export function register(server, getClient) {
   const { elicitRequiredField } = createElicitationHelpers(server);
@@ -31,12 +32,14 @@ export function register(server, getClient) {
           let collectionName = name;
           if (!collectionName) collectionName = await elicitRequiredField("name", "What should the collection be called?");
           const result = await client.createRecipeCollection(collectionName, recipe_names || []);
+          rememberChange(client, `creating collection "${result.name}"`, [result.undo]);
           return textResponse(`Created recipe collection "${result.name}"`);
         }
         case "delete": {
           let deleteCollectionName = name;
           if (!deleteCollectionName) deleteCollectionName = await elicitRequiredField("name", "Which collection would you like to delete?");
-          await client.deleteRecipeCollection(deleteCollectionName);
+          const deleted = await client.deleteRecipeCollection(deleteCollectionName);
+          rememberChange(client, `deleting collection "${deleteCollectionName}"`, [deleted?.undo]);
           return textResponse(`Deleted recipe collection "${deleteCollectionName}"`);
         }
       }

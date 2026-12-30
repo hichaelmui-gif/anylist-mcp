@@ -22,7 +22,7 @@ These tools work together to enable typical workflows: browse or create recipes 
 
 ---
 
-> **This fork** adds a guided setup for an always-on Mac mini, along with login limits and other hardening. See [docs/mac-mini.md](docs/mac-mini.md).
+> **This fork** adds a guided setup for an always-on Mac mini, login limits and other hardening, and safer edits: working quantity changes, exact-name deletion and undo. See [docs/mac-mini.md](docs/mac-mini.md).
 
 ## Installation: Claude Desktop
 

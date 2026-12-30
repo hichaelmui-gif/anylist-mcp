@@ -119,6 +119,9 @@ Then run `make mini-update`.
 
 ## What differs from the original
 
+- **Quantities.** Changing the quantity of an item already on the list now shows in the apps. If AnyList ignores the change, Claude is told. Adding an item that is already there no longer resets its quantity.
+- **Deleting.** An item is deleted only by its exact name.
+- **Undo.** Ask Claude to undo its last change. It remembers the last 20 until the server restarts.
 - **Sign-in limits.** Repeated password guesses are refused. New passwords need 12 characters.
 - **One set of sign-in addresses.** The original also accepts sign-ins at `/mcp/auth/...` and in any mix of capitals, which could slip past rules set in Cloudflare.
 - **Recipe links can't reach your home network.** A recipe address must be on the public internet, not your router, your Mac or your tailnet.

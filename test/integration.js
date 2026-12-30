@@ -237,6 +237,33 @@ try {
     return text;
   });
 
+  // Shopping: change a quantity, then undo it and the add. The tool reads the
+  // quantity back from AnyList itself, so an ignored change shows as an error.
+  const quantityItem = `🧪 Quantity Test ${Date.now()}`;
+  const quantityCall = async (name, args) => {
+    const r = await client.callTool({ name, arguments: args });
+    if (r.isError) throw new Error(r.content[0].text);
+    return r.content[0].text;
+  };
+  await test('shopping → set_quantity on an existing item, then undo', async () => {
+    try {
+      await quantityCall('shopping', { action: 'add_item', name: quantityItem, list_name: LIST_NAME, quantity: '500 g' });
+      await quantityCall('shopping', { action: 'set_quantity', name: quantityItem, list_name: LIST_NAME, quantity: '2 kg' });
+      await quantityCall('undo_last_change', {});
+      const text = await quantityCall('shopping', { action: 'list_items', list_name: LIST_NAME });
+      if (!text.includes(`${quantityItem} (500 g)`)) throw new Error(`quantity not restored: ${text}`);
+    } finally {
+      await quantityCall('shopping', { action: 'delete_item', name: quantityItem, list_name: LIST_NAME });
+    }
+  });
+
+  await test('shopping → undo restores a deleted item', async () => {
+    await quantityCall('undo_last_change', {});
+    const text = await quantityCall('shopping', { action: 'list_items', list_name: LIST_NAME });
+    await quantityCall('shopping', { action: 'delete_item', name: quantityItem, list_name: LIST_NAME });
+    if (!text.includes(`${quantityItem} (500 g)`)) throw new Error(`item not restored: ${text}`);
+  });
+
   // Shopping: add_items with plain string names
   const bulkStringItems = [`🧪 Bulk String 1 ${Date.now()}`, `🧪 Bulk String 2 ${Date.now()}`, `🧪 Bulk String 3 ${Date.now()}`];
   await test('shopping → add_items with plain string names', async () => {

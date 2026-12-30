@@ -68,6 +68,10 @@
     {
       "name": "recipe_collections",
       "description": "Manage recipe collections — view all collections and create new ones"
+    },
+    {
+      "name": "undo_last_change",
+      "description": "Undo the most recent change made through this extension"
     }
   ],
   "keywords": ["anylist", "shopping", "groceries", "recipes", "meal-planning"],

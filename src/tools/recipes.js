@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { textResponse, errorResponse } from "./helpers.js";
 import { createElicitationHelpers } from "./elicitation.js";
+import { rememberChange } from "../change-history.js";
 import { normalizeRecipe } from "../recipe-normalizer.js";
 
 const toMinutes = (seconds) => Math.round(seconds / 60);
@@ -89,10 +90,11 @@ export function register(server, getClient) {
           if (!recipeName) recipeName = await elicitRequiredField("name", "What should the recipe be called?");
           const existingRecipes = await client.getRecipes(recipeName);
           const exactMatch = existingRecipes.find(r => r.name.toLowerCase() === recipeName.toLowerCase());
+          let replaced;
           if (exactMatch) {
             const confirmed = await elicitConfirmation(`Recipe "${exactMatch.name}" already exists. Overwrite?`);
             if (!confirmed) return textResponse(`Cancelled — recipe "${exactMatch.name}" was not overwritten.`);
-            await client.deleteRecipe(exactMatch.name);
+            replaced = await client.deleteRecipe(exactMatch.name);
           }
           const result = await client.createRecipe({
             name: recipeName,
@@ -109,6 +111,7 @@ export function register(server, getClient) {
             cookTime: cook_time ? toSeconds(cook_time) : null,
             servings: servings || null,
           });
+          rememberChange(client, `${replaced ? "replacing" : "creating"} recipe "${result.name}"`, [replaced?.undo, result.undo]);
           return textResponse(`Created recipe "${result.name}"`);
         }
         case "update": {
@@ -139,19 +142,22 @@ export function register(server, getClient) {
             return errorResponse('Action "update" requires at least one field to change (new_name, ingredients, steps, note, source_name, source_url, prep_time, cook_time, or servings).');
           }
           const updated = await client.updateRecipe(updateRecipeName, fields);
+          rememberChange(client, `updating recipe "${updateRecipeName}"`, [updated.undo]);
           if (fields.name !== undefined) return textResponse(`Renamed recipe "${updateRecipeName}" to "${updated.name}"`);
           return textResponse(`Updated recipe "${updated.name}"`);
         }
         case "delete": {
           let deleteRecipeName = name;
           if (!deleteRecipeName) deleteRecipeName = await elicitRequiredField("name", "Which recipe would you like to delete?");
-          await client.deleteRecipe(deleteRecipeName);
+          const deleted = await client.deleteRecipe(deleteRecipeName);
+          rememberChange(client, `deleting recipe "${deleteRecipeName}"`, [deleted?.undo]);
           return textResponse(`Deleted recipe "${deleteRecipeName}"`);
         }
         case "import_url": {
           let importUrl = url;
           if (!importUrl) importUrl = await elicitRequiredField("url", "What URL would you like to import a recipe from?");
           const result = await client.importRecipeFromUrl(importUrl);
+          rememberChange(client, `importing recipe "${result.name}"`, [result.undo]);
           let importText = `Imported recipe "${result.name}"\n`;
           importText += `- ${result.ingredientCount} ingredients, ${result.stepCount} steps\n`;
           if (result.source) importText += `- Source: ${result.source}\n`;
@@ -192,6 +198,7 @@ export function register(server, getClient) {
               cookTime: normalized.cookTime,
               servings: normalized.servings,
             });
+            rememberChange(client, `saving recipe "${created.name}"`, [created.undo]);
             output += `\n✅ Saved to AnyList as "${created.name}"`;
           }
           return textResponse(output);

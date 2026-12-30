@@ -78,7 +78,7 @@ export class MockAnyListClient {
   getLists() { return this._lists; }
 
   async addItem(list, name, qty, notes, category, store = null) {
-    this._items.push({ name, quantity: qty, notes, category, store });
+    this._items.push({ name, quantity: qty ?? 1, notes, category, store });
   }
 
   async removeItem(list, name) {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { textResponse, errorResponse } from "./helpers.js";
 import { createElicitationHelpers } from "./elicitation.js";
+import { rememberChange } from "../change-history.js";
 
 export function register(server, getClient) {
   const { elicitRequiredField } = createElicitationHelpers(server);
@@ -62,12 +63,14 @@ export function register(server, getClient) {
             labelId: label_id || null,
             details: details || null,
           });
+          rememberChange(client, `adding ${title ? `"${title}"` : "a meal"} to the meal plan on ${result.date}`, [result.undo]);
           return textResponse(`Created meal plan event for ${result.date}`);
         }
         case "delete_event": {
           let eventId = event_id;
           if (!eventId) eventId = await elicitRequiredField("event_id", "Which event ID should be deleted?");
-          await client.deleteMealPlanEvent(eventId);
+          const deleted = await client.deleteMealPlanEvent(eventId);
+          rememberChange(client, "deleting a meal plan event", [deleted?.undo]);
           return textResponse(`Deleted meal plan event ${eventId}`);
         }
       }

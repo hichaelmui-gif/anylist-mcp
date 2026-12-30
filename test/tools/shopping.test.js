@@ -201,6 +201,22 @@ describe('shopping tool', () => {
     });
   });
 
+  describe('delete_item with an inexact name', () => {
+    it('deletes nothing and names similar items, ticked or not', async () => {
+      client._items.push({ name: 'Milk chocolate' }, { name: 'Oat milk', checked: true });
+      const result = await handlers.shopping({ action: 'delete_item', name: 'milk' });
+      assert.equal(result.isError, true);
+      assert.match(result.content[0].text, /nothing was deleted.*"Milk chocolate", "Oat milk"/);
+      assert.equal(client._items.length, 2);
+    });
+
+    it('ignores capitals and prefers the exact item over longer names', async () => {
+      client._items.push({ name: 'Milk chocolate' }, { name: 'Milk' });
+      await handlers.shopping({ action: 'delete_item', name: 'milk' });
+      assert.deepEqual(client._items.map(i => i.name), ['Milk chocolate']);
+    });
+  });
+
   describe('list_items', () => {
     it('returns empty message when no items', async () => {
       const result = await handlers.shopping({ action: 'list_items' });
