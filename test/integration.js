@@ -264,6 +264,25 @@ try {
     if (!text.includes(`${quantityItem} (500 g)`)) throw new Error(`item not restored: ${text}`);
   });
 
+  // Plan to shop: a preview changes nothing, a confirm adds, one undo reverses it.
+  await test('plan_to_shop → preview, confirm, undo', async () => {
+    const recipe = `🧪 Plan Test ${Date.now()}`;
+    const ingredient = `testberries${Date.now()}`;
+    const shown = async () => (await quantityCall('shopping', { action: 'list_items', list_name: LIST_NAME })).toLowerCase().includes(ingredient);
+    await quantityCall('recipes', { action: 'create', name: recipe, servings: '2', ingredients: [{ name: ingredient, quantity: '100 g' }] });
+    try {
+      const preview = await quantityCall('plan_to_shop', { action: 'preview', list_name: LIST_NAME, meals: [{ recipe, people: 5 }] });
+      if (!preview.includes('250 g')) throw new Error(preview);
+      if (await shown()) throw new Error('the preview changed the list');
+      await quantityCall('plan_to_shop', { action: 'confirm', plan_id: /PLAN (\w+)/.exec(preview)[1] });
+      if (!await shown()) throw new Error('the item was not added');
+      await quantityCall('undo_last_change', {});
+      if (await shown()) throw new Error('undo left the item on the list');
+    } finally {
+      await quantityCall('recipes', { action: 'delete', name: recipe });
+    }
+  });
+
   // Shopping: add_items with plain string names
   const bulkStringItems = [`🧪 Bulk String 1 ${Date.now()}`, `🧪 Bulk String 2 ${Date.now()}`, `🧪 Bulk String 3 ${Date.now()}`];
   await test('shopping → add_items with plain string names', async () => {

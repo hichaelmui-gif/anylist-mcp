@@ -1,6 +1,6 @@
 # Tool Reference
 
-Functionality is organized into **5 domain-grouped tools**, plus `undo_last_change`. Every domain tool takes an `action` enum plus action-specific parameters.
+Functionality is organized into **5 domain-grouped tools**, plus `plan_to_shop` and `undo_last_change`. Every domain tool takes an `action` enum plus action-specific parameters.
 
 ```json
 { "name": "shopping", "arguments": { "action": "add_item", "name": "Milk", "quantity": 2 } }
@@ -207,6 +207,43 @@ Organize recipes into named collections.
 
 ---
 
+## `plan_to_shop`
+
+Turns saved recipes into one shopping list. It works in steps, and nothing changes in AnyList until `confirm`.
+
+```json
+// 1. Work out a plan and show it. "people" is required for each meal: ask the user.
+{ "name": "plan_to_shop", "arguments": { "action": "preview", "meals": [
+    { "recipe": "Beef Stroganoff", "people": 5, "date": "2027-01-04" },
+    { "recipe": "Maple Pork", "people": 5, "servings": 2 }
+] } }
+
+// 2. Change lines, as often as needed: name, quantity, skip, include, merge_into
+{ "name": "plan_to_shop", "arguments": { "action": "revise", "plan_id": "1a2b3c4d", "changes": [
+    { "line": 3, "name": "Rib eye" }, { "line": 9, "skip": true }, { "line": 12, "merge_into": 4 }
+] } }
+
+// 3. Add it to the list and the meal plan, once the user has approved
+{ "name": "plan_to_shop", "arguments": { "action": "confirm", "plan_id": "1a2b3c4d" } }
+```
+
+- **Scaling** divides people by the recipe's servings. "4 - 6" counts as 5. If a recipe doesn't say how many it serves, amounts stay as written and the plan says so; pass `servings` once you know.
+- **Combining** adds amounts that share a kind (weight, volume or count). Amounts that don't are shown together: `1 bunch + 20 g`. Ranges use the upper figure, and totals round up.
+- **Already on the list** means unticked items only. Those are left out unless you `include` them. A ticked item with the same name is brought back, which keeps its category and store.
+- **Meal plan:** meals with a `date` are added as dinners. A recipe already planned for that date isn't added twice.
+- **Undo:** `undo_last_change` reverses a confirmed plan as one change.
+- Plans expire after six hours, or when the server restarts.
+
+### Household rules
+
+Foods to avoid are checked against recipe names and ingredients, and the preview warns about any it finds. The check can't see inside sauces or packaged foods. Set them in the desktop extension's settings, or for a server in the file named by `HOUSEHOLD_FILE`:
+
+```
+Foods to avoid: peanuts, shellfish
+```
+
+---
+
 ## `undo_last_change`
 
 Reverses the latest change made through this server to lists, recipes, the meal plan or collections. Takes no parameters. A batch from `add_items` counts as one change. Call it again to go back further, up to 20 changes.
@@ -224,6 +261,5 @@ Reverses the latest change made through this server to lists, recipes, the meal 
 ## Typical multi-step interaction
 
 1. **Browse recipes** — `recipes` → `list`
-2. **Get details** — `recipes` → `get` with `name`
-3. **Plan the meal** — `meal_plan` → `create_event` with date and title
-4. **Add ingredients** — `shopping` → `add_item` for each ingredient
+2. **Plan** — `plan_to_shop` → `preview`, then `revise` if needed
+3. **Add it all** — `plan_to_shop` → `confirm`

@@ -277,4 +277,138 @@ describe('edits and undo', () => {
       assert.deepEqual(calendar().events.map((e) => e.title), ['Tacos']);
     });
   });
+
+  describe('plan to shop', () => {
+    const recipe = (name, servings, lines) => ({ identifier: `r-${name}`, name, servings, ingredients: lines.map((l) => (typeof l === 'string' ? { rawIngredient: l } : l)) });
+    beforeEach(() => {
+      recipes().recipes = [
+        recipe('Stew', '4', [{ rawIngredient: 'For the pot', isHeading: true }, '500 g beef', '2 onions, chopped', 'Salt and pepper', '1 bunch basil']),
+        recipe('Curry', '2', ['300 g beef', '1 onion', '20 g basil', '2 tbsp peanut butter']),
+        recipe('Mystery', '', ['1 leek']),
+      ];
+      recipes().allRecipesCollection = { identifier: 'all', recipeIds: recipes().recipes.map((r) => r.identifier) };
+      recipes().timestamp = ++clock;
+      calendar().events = [];
+      calendar().labels = [{ identifier: 'dinner', calendarId: 'calendar', name: 'Dinner' }];
+      process.env.ANYLIST_FOODS_TO_AVOID = 'peanuts';
+    });
+    afterEach(() => { delete process.env.ANYLIST_FOODS_TO_AVOID; });
+
+    const plan = async (params) => {
+      const result = await call('plan_to_shop', params);
+      assert.ok(!result.isError, result.text);
+      return { ...result, id: /PLAN (\w+)/.exec(result.text)?.[1] };
+    };
+    const writes = () => standIn.requests.filter((r) => /\/update$/.test(r.url)).length;
+    const both = [{ recipe: 'Stew', people: 6, date: '2027-01-04' }, { recipe: 'curry', people: 6 }];
+
+    it('previews without changing anything, and warns about foods to avoid', async () => {
+      seed({ name: 'Onions', quantityPb: { rawQuantity: '2' } }, { name: 'Leeks', checked: true });
+      const before = writes();
+      const { text } = await plan({ action: 'preview', meals: both });
+      assert.match(text, /FOODS TO AVOID.*"2 tbsp peanut butter" in Curry \(peanuts\)/);
+      assert.match(text, /Beef: 1\.7 kg \[Stew, Curry\]/); // 500 × 1.5 + 300 × 3 = 1650 g, rounded up
+      assert.match(text, /Basil: 2 bunches \+ 60 g/);
+      assert.match(text, /left out:\n\d+\. Onions \(2\); these meals need 6/);
+      assert.match(text, /Curry for 6, with no date, so not going on the meal plan/);
+      assert.doesNotMatch(text, /For the pot/);
+      assert.equal(writes(), before);
+    });
+
+    it('confirms once, reuses ticked items, plans dated meals, and undoes it all together', async () => {
+      seed({ name: 'beef', checked: true, categoryMatchId: 'my-butcher', details: 'old note', quantityPb: { rawQuantity: '9 kg' } }, { name: 'Onion' });
+      const { id } = await plan({ action: 'preview', meals: both });
+      const before = writes();
+      const { text } = await plan({ action: 'confirm', plan_id: id });
+      assert.match(text, /Added 5 items to "Groceries" and 1 meal/);
+      assert.equal(writes() - before, 2); // one for the list, one for the calendar
+      assert.deepEqual(
+        [item('beef').checked, quantityOf('beef'), item('beef').categoryMatchId, item('beef').details],
+        [false, '1.7 kg', 'my-butcher', 'For Stew, Curry'],
+      );
+      assert.equal(quantityOf('Onion'), '');
+      const [event] = calendar().events;
+      assert.deepEqual([event.recipeId, event.date, event.labelId, event.recipeScaleFactor], ['r-Stew', '2027-01-04', 'dinner', 1.5]);
+
+      const again = await call('plan_to_shop', { action: 'confirm', plan_id: id });
+      assert.match(again.text, /no plan/);
+
+      await undo();
+      assert.deepEqual(list().items.map((i) => i.name), ['beef', 'Onion']);
+      assert.deepEqual([item('beef').checked, quantityOf('beef'), item('beef').details], [true, '9 kg', 'old note']);
+      assert.equal(calendar().events.length, 0);
+    });
+
+    it('revises lines: rename, quantity, skip, merge and include', async () => {
+      seed({ name: 'Onion', quantityPb: { rawQuantity: '2' } });
+      const { id, text } = await plan({ action: 'preview', meals: both });
+      const line = (name) => Number(new RegExp(`(\\d+)\\. ${name}`).exec(text)[1]);
+      const revised = await plan({ action: 'revise', plan_id: id, changes: [
+        { line: line('Beef'), name: 'Chuck steak' },
+        { line: line('Basil'), quantity: '1 big bunch' },
+        { line: line('Salt'), merge_into: line('Pepper') },
+        { line: line('Onion'), include: true },
+        { line: line('Peanut'), skip: true },
+      ] });
+      assert.match(revised.text, /Skipped: \d+\. Peanut butter/);
+      await plan({ action: 'confirm', plan_id: id });
+      assert.deepEqual([quantityOf('Chuck steak'), quantityOf('Basil'), quantityOf('Onion')], ['1.7 kg', '1 big bunch', '6']);
+      assert.ok(!item('Salt') && item('Pepper') && !item('Peanut butter'));
+      await undo();
+      assert.deepEqual(list().items.map((i) => [i.name, i.quantityPb.rawQuantity]), [['Onion', '2']]);
+    });
+
+    it("says when a recipe doesn't give servings, and uses them once known", async () => {
+      const { text } = await plan({ action: 'preview', meals: [{ recipe: 'Mystery', people: 6 }] });
+      assert.match(text, /doesn't say how many it serves/);
+      const known = await plan({ action: 'preview', meals: [{ recipe: 'Mystery', people: 6, servings: 2 }] });
+      assert.match(known.text, /Leek: 3 /);
+    });
+
+    it('names recipes it can\'t find', async () => {
+      const result = await call('plan_to_shop', { action: 'preview', meals: [{ recipe: 'Stw', people: 2 }] });
+      assert.equal(result.isError, true);
+      assert.match(result.text, /no recipe is called "Stw"/);
+    });
+
+    it('says when no foods to avoid are set', async () => {
+      process.env.ANYLIST_FOODS_TO_AVOID = '';
+      const { text } = await plan({ action: 'preview', meals: both });
+      assert.match(text, /No foods to avoid are set/);
+    });
+
+    it("keeps one account's plan from another", async () => {
+      const { id } = await plan({ action: 'preview', meals: both });
+      await client.disconnect();
+      account = 'stranger@example.com';
+      client = newClient();
+      const result = await call('plan_to_shop', { action: 'confirm', plan_id: id });
+      assert.match(result.text, /no plan/);
+      assert.equal(list().items.length, 0);
+    });
+
+    it('keeps the plan if AnyList can\'t be reached, so it can be tried again', async () => {
+      const { id } = await plan({ action: 'preview', meals: both });
+      const respond = standIn.respond;
+      standIn.respond = (request, res) => {
+        if (request.url !== '/data/shopping-lists/update') return false;
+        res.statusCode = 500;
+        res.end();
+        return true;
+      };
+      const failed = await call('plan_to_shop', { action: 'confirm', plan_id: id });
+      standIn.respond = respond;
+      assert.equal(failed.isError, true);
+      await plan({ action: 'confirm', plan_id: id });
+      assert.ok(item('Beef'));
+    });
+
+    it('names items AnyList did not keep', async () => {
+      const { id } = await plan({ action: 'preview', meals: [{ recipe: 'Mystery', people: 6, servings: 6 }] });
+      standIn.ignoreWrites = true;
+      const result = await call('plan_to_shop', { action: 'confirm', plan_id: id });
+      assert.equal(result.isError, true);
+      assert.match(result.text, /didn't keep: Leek/);
+    });
+  });
 });

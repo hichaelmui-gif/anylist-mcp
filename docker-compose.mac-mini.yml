@@ -13,6 +13,7 @@ services:
   anylist-mcp:
     environment:
       LOG_REQUEST_BODIES: ${LOG_REQUEST_BODIES:-false}
+      HOUSEHOLD_FILE: /config/household.txt
     # The app writes only to its data volume and /tmp.
     read_only: true
     tmpfs:

@@ -233,6 +233,7 @@ export function register(server, getClient) {
           const resolved = await resolveItemName(list, name);
           const result = await client.setQuantity(list, resolved, quantity);
           rememberChange(client, `changing the quantity of "${resolved}" on list "${list.name}"`, [result?.undo]);
+          if (result && !result.undo) return textResponse(`"${resolved}" on list "${list.name}" already had quantity ${quantity}; nothing changed`);
           return textResponse(`Changed "${resolved}" on list "${list.name}" from ${result?.previousQuantity || "no quantity"} to ${quantity}`);
         }
         case "set_item_store": {

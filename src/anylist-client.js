@@ -1,7 +1,7 @@
 import path from 'node:path';
 import AnyList from '../anylist-js/lib/index.js';
 import { normalizeRecipe } from './recipe-normalizer.js';
-import { findItem, quantityText, restoreItem, setItemQuantity, wholeItem } from './item-edits.js';
+import { addItemsTogether, findItem, quantityText, restoreItem, setItemQuantity, wholeItem } from './item-edits.js';
 
 class AnyListClient {
   /**
@@ -255,6 +255,15 @@ class AnyListClient {
     };
   }
 
+  /** Add many items at once. See addItemsTogether in item-edits.js. */
+  async addItems(list, wanted) {
+    try {
+      return await addItemsTogether(this.client, list.identifier, wanted);
+    } catch (error) {
+      throw new Error(`Failed to add items: ${error.message}`);
+    }
+  }
+
   /** Change the quantity of an item already on the list; "" clears it. */
   async setQuantity(list, itemName, quantity) {
     try {
@@ -494,6 +503,7 @@ class AnyListClient {
           name: i.name || null,
           quantity: i.quantity || null,
           note: i.note || null,
+          isHeading: Boolean(i.toJSON().isHeading),
         })) : [],
         preparationSteps: recipe.preparationSteps || [],
       };
@@ -790,7 +800,7 @@ class AnyListClient {
     }
   }
 
-  async createMealPlanEvent({ date, title = null, recipeId = null, labelId = null, details = null }) {
+  async createMealPlanEvent({ date, title = null, recipeId = null, labelId = null, details = null, scaleFactor = null }) {
     if (!this.client) {
       throw new Error('Not connected. Call connect() first.');
     }
@@ -800,6 +810,7 @@ class AnyListClient {
       if (recipeId) eventObj.recipeId = recipeId;
       if (labelId) eventObj.labelId = labelId;
       if (details) eventObj.details = details;
+      if (scaleFactor) eventObj.recipeScaleFactor = scaleFactor;
       const event = await this.client.createEvent(eventObj);
       await event.save();
       console.error(`Created meal plan event for ${date}`);

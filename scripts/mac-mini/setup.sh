@@ -1,6 +1,6 @@
 #!/bin/bash
 # First-time setup on a Mac mini running OrbStack (or Docker Desktop).
-# Asks three questions, writes .env and the allowed-emails file, then builds and
+# Asks four questions, writes .env and the allowed-emails file, then builds and
 # starts the server. Safe to run again: it never overwrites an existing .env.
 # Works with the bash 3.2 that ships with macOS.
 set -euo pipefail
@@ -21,18 +21,21 @@ if [ -f .env ]; then
   grep -q '^COMPOSE_FILE=.*mac-mini' .env || fail ".env wasn't written by this script. Move it aside (keep its SERVER_SECRET_KEY), then try again."
   [ -f config/allowed-emails.txt ] || fail "config/allowed-emails.txt is missing. Create it with one email address per line, then try again."
 else
-  say "1 of 3. The public address you will give this server, e.g. anylist.example.com"
+  say "1 of 4. The public address you will give this server, e.g. anylist.example.com"
   read -r -p "Address: " host
   host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]' | sed -e 's#^https\{0,1\}://##' -e 's#/.*$##' -e 's/[[:space:]]//g')
   grep -Eq '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$' <<< "$host" || fail "'$host' doesn't look like a web address."
 
-  say "2 of 3. Email addresses allowed to create an account here, separated by commas"
+  say "2 of 4. Email addresses allowed to create an account here, separated by commas"
   read -r -p "Emails: " emails
   emails=$(printf '%s' "$emails" | tr ',' '\n' | sed 's/[[:space:]]//g' | grep -v '^$' || true)
   [ -n "$emails" ] || fail "At least one email address is needed."
   if grep -Eqv '^[^@]+@[^@]+\.[^@]+$' <<< "$emails"; then fail "One of those doesn't look like an email address."; fi
 
-  say "3 of 3. The Cloudflare tunnel token. Paste the token, or the whole command Cloudflare shows."
+  say "3 of 4. Foods to warn about in recipes, separated by commas, e.g. peanuts. Leave empty for none."
+  read -r -p "Foods to avoid: " avoid
+
+  say "4 of 4. The Cloudflare tunnel token. Paste the token, or the whole command Cloudflare shows."
   echo "Leave it empty to use a tunnel you already run on this Mac. Nothing appears as you paste."
   read -r -s -p "Token: " token; echo
   token=$(printf '%s' "$token" | sed -e 's/[[:space:]]*$//' -e 's/.*[[:space:]]//')
@@ -46,6 +49,11 @@ else
 
   mkdir -p config
   printf '%s\n' "$emails" > config/allowed-emails.txt
+  {
+    echo "# Rules for everyone who uses this server. Changes take effect straight away."
+    echo "# This checks ingredient names only: labels still need reading."
+    echo "Foods to avoid: $avoid"
+  } > config/household.txt
 
   # Written under a temporary name, so that a failure can't leave half a file.
   ( umask 077

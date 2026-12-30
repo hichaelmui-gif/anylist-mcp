@@ -55,7 +55,7 @@ cd anylist-mcp
 make mini-setup
 ```
 
-It asks for the address, the allowed emails and the tunnel token, then builds and starts the server.
+It asks for the address, the allowed emails, any foods to avoid and the tunnel token, then builds and starts the server.
 
 ## 4. Check it
 
@@ -96,6 +96,8 @@ The containers restart by themselves once OrbStack is running, and OrbStack star
 
 To allow another person, add their email to `config/allowed-emails.txt`, then run `docker compose restart anylist-mcp`. Add them to the Cloudflare policy too.
 
+To change the foods to avoid, edit `config/household.txt`. Plans use the new list straight away. Claude's general instructions pick it up when it next connects.
+
 **Never run `docker compose down -v`.** The `-v` deletes the saved accounts. You could set them up again, but everyone would have to sign in again.
 
 ## Bringing in changes from the original project
@@ -119,6 +121,8 @@ Then run `make mini-update`.
 
 ## What differs from the original
 
+- **Plan to shop.** Several recipes become one shopping list, scaled to the number of people and shown for approval first. See [tools.md](tools.md#plan_to_shop).
+- **Household rules.** Claude is told to use metric units and warned about foods to avoid.
 - **Quantities.** Changing the quantity of an item already on the list now shows in the apps. If AnyList ignores the change, Claude is told. Adding an item that is already there no longer resets its quantity.
 - **Deleting.** An item is deleted only by its exact name.
 - **Undo.** Ask Claude to undo its last change. It remembers the last 20 until the server restarts.

@@ -3,6 +3,7 @@ import { register as registerShopping } from "./shopping.js";
 import { register as registerRecipes } from "./recipes.js";
 import { register as registerMealPlan } from "./meal-plan.js";
 import { register as registerRecipeCollections } from "./recipe-collections.js";
+import { register as registerPlanToShop } from "./plan-to-shop.js";
 import { register as registerUndo } from "./undo.js";
 
 /**
@@ -20,5 +21,6 @@ export function registerAllTools(server, getClient) {
   registerRecipes(server, getClient);
   registerMealPlan(server, getClient);
   registerRecipeCollections(server, getClient);
+  registerPlanToShop(server, getClient);
   registerUndo(server, getClient);
 }

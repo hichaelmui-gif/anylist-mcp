@@ -17,6 +17,7 @@ import { getOrCreateSession } from "./session-manager.js";
 import oauthRouter, { requireBearerToken, basePath } from "./auth/oauth.js";
 import onboardingRouter from "./onboarding.js";
 import { registerAllTools } from "../tools/index.js";
+import { serverInstructions } from "../household.js";
 import { createSessionStore } from "./mcp-sessions.js";
 import { isGoogleEnabled } from "./auth/providers/google.js";
 
@@ -159,7 +160,7 @@ app.use(onboardingRouter);
 const mcpSessions = createSessionStore(); // sessionId → { server, transport, userId }, owned per user
 
 function createMcpServer(userId) {
-  const mcpServer = new McpServer({ name: "anylist-mcp-server", version: "1.9.10" });
+  const mcpServer = new McpServer({ name: "anylist-mcp-server", version: "1.9.10" }, { instructions: serverInstructions() });
   registerAllTools(mcpServer, () => getOrCreateSession(userId));
   return mcpServer;
 }

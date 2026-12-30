@@ -36,6 +36,8 @@ There is no linter; CI runs `node --check src/server.js` plus `npm test` on Node
 
 **Edits and undo:** client methods that change something return an `undo` step, and the tools pass it to `rememberChange` in `src/change-history.js`. A new action that writes should do the same. AnyList answers 200 to operations it ignores, so before relying on one, check that its handler id is in aioanylist's `official_surface.json`, and test it live. To restore a list item, start from `wholeItem` in `src/item-edits.js`: anylist-js's `Item` drops fields such as photos and prices.
 
+**Plan to shop:** `src/ingredients.js` reads recipe lines and adds amounts up; `src/plan-to-shop.js` holds plans (in memory, one AnyList account each) and is the only place that turns one into changes; `src/household.js` holds the household rules. Bulk changes go through `addItemsTogether` in `src/item-edits.js`, which sends one request: adding items one by one syncs the account each time and can outlast a client's timeout.
+
 **HTTP mode** (`src/http/`):
 - `auth/oauth.js` — a full OAuth 2.1 authorization server (discovery metadata, dynamic client registration, authorize/consent, token, refresh) plus `requireBearerToken` middleware, which sets `req.userId`. Login providers: `auth/providers/password.js` (bcrypt) and `google.js` (enabled when `GOOGLE_CLIENT_ID` is set). Signups are restricted by the allow-list file (`ALLOWED_EMAILS_FILE`, default `/config/allowed-emails.txt`).
 - `security.js` — the **single source of truth** for allowed OAuth redirect hosts (defaults to claude.ai, claude.com, and loopback; `ALLOWED_REDIRECT_HOSTS` adds more).

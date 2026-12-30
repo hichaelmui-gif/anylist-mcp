@@ -22,7 +22,8 @@
       "env": {
         "ANYLIST_USERNAME": "${user_config.anylist_username}",
         "ANYLIST_PASSWORD": "${user_config.anylist_password}",
-        "ANYLIST_LIST_NAME": "${user_config.default_list}"
+        "ANYLIST_LIST_NAME": "${user_config.default_list}",
+        "ANYLIST_FOODS_TO_AVOID": "${user_config.foods_to_avoid}"
       }
     }
   },
@@ -46,6 +47,13 @@
       "description": "Name of the default shopping list to use",
       "default": "Groceries",
       "required": false
+    },
+    "foods_to_avoid": {
+      "type": "string",
+      "title": "Foods to Avoid",
+      "description": "Foods to warn about in recipes, separated by commas, such as: peanuts, shellfish. Checks ingredient names only, so still read labels",
+      "default": "",
+      "required": false
     }
   },
   "tools": [
@@ -68,6 +76,10 @@
     {
       "name": "recipe_collections",
       "description": "Manage recipe collections — view all collections and create new ones"
+    },
+    {
+      "name": "plan_to_shop",
+      "description": "Turn recipes into one shopping list, scaled and combined, with a preview to approve first"
     },
     {
       "name": "undo_last_change",
