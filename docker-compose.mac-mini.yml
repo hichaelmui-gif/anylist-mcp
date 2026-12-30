@@ -1,0 +1,32 @@
+# Settings for an always-on home server, layered over docker-compose.yml.
+# scripts/mac-mini/setup.sh lists both files in COMPOSE_FILE in .env, so plain
+# "docker compose" commands pick this up. Keeping it apart from the main file
+# makes it easy to merge changes from the original project.
+
+x-logging: &small-logs
+  driver: json-file
+  options:
+    max-size: 5m
+    max-file: "3"
+
+services:
+  anylist-mcp:
+    environment:
+      LOG_REQUEST_BODIES: ${LOG_REQUEST_BODIES:-false}
+    # The app writes only to its data volume and /tmp.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    pids_limit: 128
+    logging: *small-logs
+
+  cloudflared-named:
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 128
+    logging: *small-logs

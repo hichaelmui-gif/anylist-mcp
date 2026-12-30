@@ -1,4 +1,4 @@
-.PHONY: help install test test-integration inspect pack up dev prod down logs create-client
+.PHONY: help install test test-integration inspect pack up dev prod down logs create-client mini-setup mini-check mini-update
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -39,3 +39,14 @@ logs: ## Tail Docker logs
 
 create-client: ## Create an OAuth client. Usage: make create-client EMAIL=you@example.com NAME="App Name"
 	docker compose exec anylist-mcp node scripts/create-client.js $(EMAIL) "$(NAME)"
+
+# ── Mac mini (see docs/mac-mini.md) ───────────────────────────────────────────
+
+mini-setup: ## Set up and start on an always-on Mac
+	scripts/mac-mini/setup.sh
+
+mini-check: ## Check the server, its public address and its sign-in protection
+	scripts/mac-mini/check.sh
+
+mini-update: ## Fetch the latest version, rebuild and restart
+	scripts/mac-mini/update.sh

@@ -3,6 +3,7 @@
 
 # Environment variables
 .env
+.env.new
 
 # Logs
 npm-debug.log

@@ -22,6 +22,8 @@ These tools work together to enable typical workflows: browse or create recipes 
 
 ---
 
+> **This fork** adds a guided setup for an always-on Mac mini, along with login limits and other hardening. See [docs/mac-mini.md](docs/mac-mini.md).
+
 ## Installation: Claude Desktop
 
 The fastest way to get started is to download the latest `anylist-mcp.mcpb` from the [releases page](../../releases).
