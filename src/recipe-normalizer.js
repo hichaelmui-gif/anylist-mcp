@@ -1,5 +1,9 @@
 import https from 'node:https';
 import http from 'node:http';
+import { parsePublicUrl, publicLookup } from './public-fetch-guard.js';
+
+const MAX_REDIRECTS = 5;
+const MAX_PAGE_BYTES = 5 * 1024 * 1024;
 
 /**
  * Normalize a recipe from various input types into AnyList-compatible format.
@@ -24,10 +28,12 @@ export async function normalizeRecipe(input) {
 
 // ===== URL Parsing =====
 
-async function fetchHtml(url) {
+async function fetchHtml(rawUrl, redirectsLeft = MAX_REDIRECTS) {
+  const url = parsePublicUrl(rawUrl);
   return new Promise((resolve, reject) => {
-    const client = url.startsWith('https') ? https : http;
+    const client = url.protocol === 'https:' ? https : http;
     const req = client.get(url, {
+      lookup: publicLookup,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -37,17 +43,26 @@ async function fetchHtml(url) {
     }, (res) => {
       // Follow redirects
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        if (redirectsLeft === 0) {
+          reject(new Error(`Too many redirects fetching ${rawUrl}`));
+          return;
+        }
         const redirectUrl = new URL(res.headers.location, url).href;
-        fetchHtml(redirectUrl).then(resolve).catch(reject);
+        fetchHtml(redirectUrl, redirectsLeft - 1).then(resolve).catch(reject);
         return;
       }
       if (res.statusCode !== 200) {
-        reject(new Error(`HTTP ${res.statusCode} fetching ${url}`));
+        res.resume();
+        reject(new Error(`HTTP ${res.statusCode} fetching ${rawUrl}`));
         return;
       }
       let data = '';
       res.setEncoding('utf8');
-      res.on('data', chunk => data += chunk);
+      res.on('data', chunk => {
+        data += chunk;
+        if (data.length > MAX_PAGE_BYTES) req.destroy(new Error(`Page too large: ${rawUrl}`));
+      });
       res.on('end', () => resolve(data));
       res.on('error', reject);
     });
