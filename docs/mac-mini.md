@@ -12,26 +12,28 @@ Claude connects from Anthropic's servers, not from your devices, so the address 
 
 ## 1. Create the tunnel
 
-In the Cloudflare Zero Trust dashboard, go to **Networks > Tunnels** and create a **Cloudflared** tunnel named `anylist-mcp`. Copy the install command it shows, but don't run it. Setup needs the token inside it.
+In the Cloudflare dashboard, go to **Networking > Tunnels** and create a tunnel named `anylist-mcp`. Cloudflare shows an install command. Copy it and keep it for step 3, which needs the token inside it. Don't run it.
 
-On the tunnel's public hostname tab, add your address, for example `anylist.example.com`:
+On the tunnel's **Routes** tab, choose **Add route > Published application** and enter:
 
-- Type: **HTTP**
-- URL: `anylist-mcp:3000`
+- Hostname: your address, for example `anylist.example.com`
+- Service URL: `http://anylist-mcp:3000`
 
 `anylist-mcp` is the container's name, which only the tunnel in this project can see.
 
 <details>
 <summary>Using a tunnel that already runs on this Mac</summary>
 
-Add the address to that tunnel instead, and leave the token empty in step 3. Setup prints the URL to use, such as `http://localhost:3010`.
+Add the route to that tunnel instead, and leave the token empty in step 3. Setup prints the URL to use, such as `http://localhost:3010`.
 </details>
 
 ## 2. Protect the sign-in pages
 
 Do this before starting the server, so that the pages are never open to strangers.
 
-In Zero Trust, go to **Access controls > Applications** and create one **self-hosted** application holding these three addresses:
+First let people sign in with a code sent by email. In **Zero Trust > Integrations > Identity providers**, add **One-time PIN**. Without it, everyone would need a Cloudflare account.
+
+Then, in **Zero Trust > Access controls > Applications**, create one **self-hosted** application holding these three addresses:
 
 | Address | What it is |
 |---|---|
@@ -39,7 +41,7 @@ In Zero Trust, go to **Access controls > Applications** and create one **self-ho
 | `anylist.example.com/setup` | Where you enter your AnyList login |
 | `anylist.example.com/auth` | Where the sign-in form is sent |
 
-Add an **Allow** policy listing your household's email addresses.
+Add an **Allow** policy that includes your household's email addresses, and allow One-time PIN as a login method.
 
 Keep all three in one application, so that one sign-in covers them. Leave `/auth` out and anyone can still submit passwords.
 
