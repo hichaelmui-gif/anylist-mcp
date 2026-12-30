@@ -20,6 +20,19 @@ const transport = new StdioClientTransport({
 
 const client = new Client({ name: 'integration-test', version: '1.0.0' });
 
+// The server offers looking and changing as separate tools (src/tools/split.js).
+// The calls below name the domain, so send each to the right one.
+const VIEWS = {
+  shopping: ['list_lists', 'list_items', 'get_favorites', 'get_recents', 'list_stores'],
+  recipes: ['list', 'get'],
+  meal_plan: ['list_events', 'list_labels'],
+  recipe_collections: ['list'],
+};
+const callTool = client.callTool.bind(client);
+client.callTool = ({ name, arguments: args }) => callTool({
+  name: VIEWS[name]?.includes(args.action) ? `${name}_view` : name, arguments: args,
+});
+
 const LIST_NAME = process.env.ANYLIST_LIST_NAME || 'Test List';
 
 let passed = 0, failed = 0;
@@ -274,7 +287,7 @@ try {
       const preview = await quantityCall('plan_to_shop', { action: 'preview', list_name: LIST_NAME, meals: [{ recipe, people: 5 }] });
       if (!preview.includes('250 g')) throw new Error(preview);
       if (await shown()) throw new Error('the preview changed the list');
-      await quantityCall('plan_to_shop', { action: 'confirm', plan_id: /PLAN (\w+)/.exec(preview)[1] });
+      await quantityCall('plan_to_shop_confirm', { plan_id: /PLAN (\w+)/.exec(preview)[1] });
       if (!await shown()) throw new Error('the item was not added');
       await quantityCall('undo_last_change', {});
       if (await shown()) throw new Error('undo left the item on the list');

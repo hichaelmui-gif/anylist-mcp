@@ -10,6 +10,16 @@ describe("isRedirectUriAllowed", () => {
     assert.ok(isRedirectUriAllowed("https://claude.com/api/mcp/auth_callback"));
   });
 
+  it("allows ChatGPT's two callbacks and nothing else there", () => {
+    assert.ok(isRedirectUriAllowed("https://chatgpt.com/connector_platform_oauth_redirect"));
+    assert.ok(isRedirectUriAllowed("https://chatgpt.com/connector/oauth/6mt_L-yi2KyC"));
+    for (const path of ["", "/", "/connector/oauth/", "/connector/oauth/a/../../x", "/connector/oauth/a/b", "/share/abc", ":8443/connector/oauth/abc"]) {
+      assert.ok(!isRedirectUriAllowed(`https://chatgpt.com${path}`), path);
+    }
+    assert.ok(!isRedirectUriAllowed("http://chatgpt.com/connector/oauth/abc"));
+    assert.ok(!isRedirectUriAllowed("https://chatgpt.com.evil.example/connector/oauth/abc"));
+  });
+
   it("allows http only on loopback", () => {
     assert.ok(isRedirectUriAllowed("http://localhost:6274/callback"));
     assert.ok(isRedirectUriAllowed("http://127.0.0.1:8080/cb"));

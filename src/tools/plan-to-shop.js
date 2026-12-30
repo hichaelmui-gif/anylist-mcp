@@ -11,6 +11,7 @@ export function register(server, getClient) {
 - revise: Change lines of a plan (rename, set a quantity, skip, merge) and show it again. Needs plan_id and changes
 - confirm: Add the plan to AnyList. Needs plan_id. Only after the user has seen this plan and said yes
 
+To add an approved plan to AnyList, use plan_to_shop_confirm.
 Before preview, ask how many people each meal is for. Never assume it, even if the user planned for some number before.`,
     inputSchema: {
       action: z.enum(["preview", "revise", "confirm"]).describe("The step to perform"),

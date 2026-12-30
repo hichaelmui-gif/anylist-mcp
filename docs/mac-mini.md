@@ -74,6 +74,23 @@ This tests the server, the tunnel and the protection on the sign-in pages, and s
 
 Other people in your household do the same from their own Claude accounts.
 
+## 6. Connect ChatGPT (optional)
+
+You need a ChatGPT Business, Enterprise or Edu workspace. An admin or owner connects the server, on the web, not in the phone app:
+
+1. Open **Plugins**, select the plus button, then **Add custom MCP server**. If your workspace doesn't show that, use **Workspace settings > Apps > Create**.
+2. Enter a name, such as AnyList, and the URL `https://anylist.example.com/mcp`. Choose **OAuth**. If asked how to register, choose dynamic registration.
+3. Sign in as in step 5 above, with your own account on this server.
+4. In **Workspace settings > Apps > Drafts**, publish it.
+
+Then each person finds AnyList among their apps in ChatGPT, connects it and signs in with their own account on this server. Colleagues may see it listed, but only the emails you allowed can create an account.
+
+ChatGPT keeps a copy of the tools as they were when you published. After `make mini-update` brings new or changed tools, refresh them in Workspace settings and publish again.
+
+OpenAI changes these screens often. Its current steps are in [Connecting custom MCP servers in ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+
+## 7. Tidy up
+
 Once it works, remove the AnyList desktop extension, so that Claude doesn't see two copies.
 
 ## Surviving a restart
@@ -113,16 +130,18 @@ git push
 
 Then run `make mini-update`.
 
-## If Claude can't connect
+## If Claude or ChatGPT can't connect
 
-- **The check passes but Claude fails:** turn off **Bot Fight Mode** for the domain, under **Security > Bots**. It blocks Claude's servers.
+- **The check passes but Claude or ChatGPT fails:** turn off **Bot Fight Mode** for the domain, under **Security > Bots**. It blocks their servers.
 - **"Too many attempts":** ten sign-in attempts are allowed every 15 minutes from one address, and 50 in total. Wait, or restart the container.
 - **Bad Gateway:** the tunnel is up but the server isn't. Run `make logs`.
 
 ## What differs from the original
 
+- **ChatGPT.** The server accepts ChatGPT's sign-in as well as Claude's.
+- **Looking and changing are separate tools.** You can always allow the first and still be asked about the second.
 - **Plan to shop.** Several recipes become one shopping list, scaled to the number of people and shown for approval first. See [tools.md](tools.md#plan_to_shop).
-- **Household rules.** Claude is told to use metric units and warned about foods to avoid.
+- **Household rules.** Claude is told to use metric units. The server itself warns when a recipe or an addition names a food to avoid, whichever assistant asks.
 - **Quantities.** Changing the quantity of an item already on the list now shows in the apps. If AnyList ignores the change, Claude is told. Adding an item that is already there no longer resets its quantity.
 - **Deleting.** An item is deleted only by its exact name.
 - **Undo.** Ask Claude to undo its last change. It remembers the last 20 until the server restarts.

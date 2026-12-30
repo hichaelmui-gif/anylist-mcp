@@ -5,6 +5,7 @@ import { register as registerMealPlan } from "./meal-plan.js";
 import { register as registerRecipeCollections } from "./recipe-collections.js";
 import { register as registerPlanToShop } from "./plan-to-shop.js";
 import { register as registerUndo } from "./undo.js";
+import { splitting } from "./split.js";
 
 /**
  * Register all AnyList MCP tools on the given server.
@@ -16,11 +17,12 @@ import { register as registerUndo } from "./undo.js";
  *   For HTTP: returns the per-user client from the session manager.
  */
 export function registerAllTools(server, getClient) {
-  registerHealth(server, getClient);
-  registerShopping(server, getClient);
-  registerRecipes(server, getClient);
-  registerMealPlan(server, getClient);
-  registerRecipeCollections(server, getClient);
-  registerPlanToShop(server, getClient);
-  registerUndo(server, getClient);
+  const tools = splitting(server);
+  registerHealth(tools, getClient);
+  registerShopping(tools, getClient);
+  registerRecipes(tools, getClient);
+  registerMealPlan(tools, getClient);
+  registerRecipeCollections(tools, getClient);
+  registerPlanToShop(tools, getClient);
+  registerUndo(tools, getClient);
 }

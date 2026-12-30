@@ -182,7 +182,7 @@ export function describePlan(plan) {
   const skipped = plan.lines.filter((l) => l.skip);
   if (skipped.length) text.push('', `Skipped: ${skipped.map((l) => `${l.number}. ${l.name}`).join('; ')}`);
 
-  text.push('', 'Show the user the meals, the full list to add, what was left out, and any ⚠️. If two lines are plainly the same thing, or a name is unclear, offer to merge or rename them with revise. Call confirm only once the user has approved this plan.');
+  text.push('', 'Show the user the meals, the full list to add, what was left out, and any ⚠️. If two lines are plainly the same thing, or a name is unclear, offer to merge or rename them with revise. Use plan_to_shop_confirm only once the user has approved this plan.');
   return text.join('\n');
 }
 

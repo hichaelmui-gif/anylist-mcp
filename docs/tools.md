@@ -1,6 +1,19 @@
 # Tool Reference
 
-Functionality is organized into **5 domain-grouped tools**, plus `plan_to_shop` and `undo_last_change`. Every domain tool takes an `action` enum plus action-specific parameters.
+Functionality is organized by domain. Most domains have two tools, so that a client can let you look without asking and still ask before a change:
+
+| To look | To change |
+|---|---|
+| `shopping_view` | `shopping` |
+| `recipes_view` | `recipes` |
+| `meal_plan_view` | `meal_plan` |
+| `recipe_collections_view` | `recipe_collections` |
+| `plan_to_shop` | `plan_to_shop_confirm` |
+| `health_check` | `undo_last_change` |
+
+Most take an `action` plus action-specific parameters. The sections below describe each domain as a whole. Reading actions (`list_...`, `get_...`, `list`, `get`) belong to the `_view` tool. `src/tools/split.js` holds the division.
+
+If you set foods to avoid, recipe tools and additions to a list start their answer with a warning when one is named.
 
 ```json
 { "name": "shopping", "arguments": { "action": "add_item", "name": "Milk", "quantity": 2 } }
@@ -38,10 +51,10 @@ Manage shopping lists and items.
 
 ```json
 // List all shopping lists with item counts
-{ "name": "shopping", "arguments": { "action": "list_lists" } }
+{ "name": "shopping_view", "arguments": { "action": "list_lists" } }
 
 // List items on a list, grouped by category
-{ "name": "shopping", "arguments": { "action": "list_items", "list_name": "Costco", "include_notes": true } }
+{ "name": "shopping_view", "arguments": { "action": "list_items", "list_name": "Costco", "include_notes": true } }
 
 // Add an item
 { "name": "shopping", "arguments": { "action": "add_item", "name": "Eggs", "quantity": 2, "notes": "organic", "store": "Costco"} }
@@ -63,10 +76,10 @@ Manage shopping lists and items.
 { "name": "shopping", "arguments": { "action": "delete_item", "name": "Eggs" } }
 
 // Get favorite items for a list
-{ "name": "shopping", "arguments": { "action": "get_favorites" } }
+{ "name": "shopping_view", "arguments": { "action": "get_favorites" } }
 
 // Get recently added items for a list
-{ "name": "shopping", "arguments": { "action": "get_recents" } }
+{ "name": "shopping_view", "arguments": { "action": "get_recents" } }
 
 // Set store for an item
 { "name": "shopping", "arguments": { "action": "set_item_store", "name": "Milk", "store_name": "Costco" } }
@@ -102,13 +115,13 @@ Manage AnyList recipes, including URL import and text parsing.
 
 ```json
 // Browse all recipes (summaries: name, rating, times, servings)
-{ "name": "recipes", "arguments": { "action": "list" } }
+{ "name": "recipes_view", "arguments": { "action": "list" } }
 
 // Search recipes
-{ "name": "recipes", "arguments": { "action": "list", "search": "chicken" } }
+{ "name": "recipes_view", "arguments": { "action": "list", "search": "chicken" } }
 
 // Get full details — ingredients and steps
-{ "name": "recipes", "arguments": { "action": "get", "name": "Chicken Tikka Masala" } }
+{ "name": "recipes_view", "arguments": { "action": "get", "name": "Chicken Tikka Masala" } }
 
 // Create a recipe
 { "name": "recipes", "arguments": {
@@ -162,10 +175,10 @@ Manage the AnyList meal planning calendar.
 
 ```json
 // View all meal plan events, sorted by date
-{ "name": "meal_plan", "arguments": { "action": "list_events" } }
+{ "name": "meal_plan_view", "arguments": { "action": "list_events" } }
 
 // Get available labels (Breakfast, Lunch, Dinner, etc.) with their IDs
-{ "name": "meal_plan", "arguments": { "action": "list_labels" } }
+{ "name": "meal_plan_view", "arguments": { "action": "list_labels" } }
 
 // Schedule a meal
 { "name": "meal_plan", "arguments": {
@@ -195,7 +208,7 @@ Organize recipes into named collections.
 
 ```json
 // List all collections
-{ "name": "recipe_collections", "arguments": { "action": "list" } }
+{ "name": "recipe_collections_view", "arguments": {} }
 
 // Create a collection
 { "name": "recipe_collections", "arguments": {
@@ -209,7 +222,7 @@ Organize recipes into named collections.
 
 ## `plan_to_shop`
 
-Turns saved recipes into one shopping list. It works in steps, and nothing changes in AnyList until `confirm`.
+Turns saved recipes into one shopping list. It works in steps, and nothing changes in AnyList until `plan_to_shop_confirm`.
 
 ```json
 // 1. Work out a plan and show it. "people" is required for each meal: ask the user.
@@ -224,7 +237,7 @@ Turns saved recipes into one shopping list. It works in steps, and nothing chang
 ] } }
 
 // 3. Add it to the list and the meal plan, once the user has approved
-{ "name": "plan_to_shop", "arguments": { "action": "confirm", "plan_id": "1a2b3c4d" } }
+{ "name": "plan_to_shop_confirm", "arguments": { "plan_id": "1a2b3c4d" } }
 ```
 
 - **Scaling** divides people by the recipe's servings. "4 - 6" counts as 5. If a recipe doesn't say how many it serves, amounts stay as written and the plan says so; pass `servings` once you know.
@@ -260,6 +273,6 @@ Reverses the latest change made through this server to lists, recipes, the meal 
 
 ## Typical multi-step interaction
 
-1. **Browse recipes** — `recipes` → `list`
+1. **Browse recipes** — `recipes_view` → `list`
 2. **Plan** — `plan_to_shop` → `preview`, then `revise` if needed
-3. **Add it all** — `plan_to_shop` → `confirm`
+3. **Add it all** — `plan_to_shop_confirm`

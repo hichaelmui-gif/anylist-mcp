@@ -36,6 +36,8 @@ There is no linter; CI runs `node --check src/server.js` plus `npm test` on Node
 
 **Edits and undo:** client methods that change something return an `undo` step, and the tools pass it to `rememberChange` in `src/change-history.js`. A new action that writes should do the same. AnyList answers 200 to operations it ignores, so before relying on one, check that its handler id is in aioanylist's `official_surface.json`, and test it live. To restore a list item, start from `wholeItem` in `src/item-edits.js`: anylist-js's `Item` drops fields such as photos and prices.
 
+**Looking and changing:** `src/tools/split.js` sits between the tools and the MCP server. It offers each domain tool as a read-only one and a changing one, with annotations, because clients (ChatGPT above all) ask for approval by tool. A new tool needs an entry in its `TOOLS` table, and a new reading action must be listed there.
+
 **Plan to shop:** `src/ingredients.js` reads recipe lines and adds amounts up; `src/plan-to-shop.js` holds plans (in memory, one AnyList account each) and is the only place that turns one into changes; `src/household.js` holds the household rules. Bulk changes go through `addItemsTogether` in `src/item-edits.js`, which sends one request: adding items one by one syncs the account each time and can outlast a client's timeout.
 
 **HTTP mode** (`src/http/`):

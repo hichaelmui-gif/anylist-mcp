@@ -299,6 +299,11 @@ describe('edits and undo', () => {
       assert.ok(!result.isError, result.text);
       return { ...result, id: /PLAN (\w+)/.exec(result.text)?.[1] };
     };
+    const confirm = async (id) => {
+      const result = await call('plan_to_shop_confirm', { plan_id: id });
+      assert.ok(!result.isError, result.text);
+      return result;
+    };
     const writes = () => standIn.requests.filter((r) => /\/update$/.test(r.url)).length;
     const both = [{ recipe: 'Stew', people: 6, date: '2027-01-04' }, { recipe: 'curry', people: 6 }];
 
@@ -319,7 +324,7 @@ describe('edits and undo', () => {
       seed({ name: 'beef', checked: true, categoryMatchId: 'my-butcher', details: 'old note', quantityPb: { rawQuantity: '9 kg' } }, { name: 'Onion' });
       const { id } = await plan({ action: 'preview', meals: both });
       const before = writes();
-      const { text } = await plan({ action: 'confirm', plan_id: id });
+      const { text } = await confirm(id);
       assert.match(text, /Added 5 items to "Groceries" and 1 meal/);
       assert.equal(writes() - before, 2); // one for the list, one for the calendar
       assert.deepEqual(
@@ -330,7 +335,7 @@ describe('edits and undo', () => {
       const [event] = calendar().events;
       assert.deepEqual([event.recipeId, event.date, event.labelId, event.recipeScaleFactor], ['r-Stew', '2027-01-04', 'dinner', 1.5]);
 
-      const again = await call('plan_to_shop', { action: 'confirm', plan_id: id });
+      const again = await call('plan_to_shop_confirm', { plan_id: id });
       assert.match(again.text, /no plan/);
 
       await undo();
@@ -351,7 +356,7 @@ describe('edits and undo', () => {
         { line: line('Peanut'), skip: true },
       ] });
       assert.match(revised.text, /Skipped: \d+\. Peanut butter/);
-      await plan({ action: 'confirm', plan_id: id });
+      await confirm(id);
       assert.deepEqual([quantityOf('Chuck steak'), quantityOf('Basil'), quantityOf('Onion')], ['1.7 kg', '1 big bunch', '6']);
       assert.ok(!item('Salt') && item('Pepper') && !item('Peanut butter'));
       await undo();
@@ -382,7 +387,7 @@ describe('edits and undo', () => {
       await client.disconnect();
       account = 'stranger@example.com';
       client = newClient();
-      const result = await call('plan_to_shop', { action: 'confirm', plan_id: id });
+      const result = await call('plan_to_shop_confirm', { plan_id: id });
       assert.match(result.text, /no plan/);
       assert.equal(list().items.length, 0);
     });
@@ -396,17 +401,17 @@ describe('edits and undo', () => {
         res.end();
         return true;
       };
-      const failed = await call('plan_to_shop', { action: 'confirm', plan_id: id });
+      const failed = await call('plan_to_shop_confirm', { plan_id: id });
       standIn.respond = respond;
       assert.equal(failed.isError, true);
-      await plan({ action: 'confirm', plan_id: id });
+      await confirm(id);
       assert.ok(item('Beef'));
     });
 
     it('names items AnyList did not keep', async () => {
       const { id } = await plan({ action: 'preview', meals: [{ recipe: 'Mystery', people: 6, servings: 6 }] });
       standIn.ignoreWrites = true;
-      const result = await call('plan_to_shop', { action: 'confirm', plan_id: id });
+      const result = await call('plan_to_shop_confirm', { plan_id: id });
       assert.equal(result.isError, true);
       assert.match(result.text, /didn't keep: Leek/);
     });

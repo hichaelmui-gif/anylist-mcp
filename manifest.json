@@ -18,7 +18,9 @@
     "entry_point": "src/server.js",
     "mcp_config": {
       "command": "node",
-      "args": ["${__dirname}/src/server.js"],
+      "args": [
+        "${__dirname}/src/server.js"
+      ],
       "env": {
         "ANYLIST_USERNAME": "${user_config.anylist_username}",
         "ANYLIST_PASSWORD": "${user_config.anylist_password}",
@@ -59,37 +61,67 @@
   "tools": [
     {
       "name": "health_check",
-      "description": "Test connection to AnyList and access to target shopping list"
+      "description": "Test the connection to AnyList"
+    },
+    {
+      "name": "shopping_view",
+      "description": "Look at shopping lists, favorites, recent items and stores"
     },
     {
       "name": "shopping",
-      "description": "Manage shopping lists and items — list all lists, view/add/check off/delete items, get favorites and recents"
+      "description": "Add, change, check off and delete list items"
+    },
+    {
+      "name": "recipes_view",
+      "description": "Browse, search and read recipes"
     },
     {
       "name": "recipes",
-      "description": "Manage recipes — browse, search, view full details, create, and delete recipes"
+      "description": "Create, import, change and delete recipes"
+    },
+    {
+      "name": "meal_plan_view",
+      "description": "Look at the meal plan"
     },
     {
       "name": "meal_plan",
-      "description": "Manage meal planning calendar — view/create/delete meal plan events, list meal labels"
+      "description": "Add and delete meal plan events"
+    },
+    {
+      "name": "recipe_collections_view",
+      "description": "Look at recipe collections"
     },
     {
       "name": "recipe_collections",
-      "description": "Manage recipe collections — view all collections and create new ones"
+      "description": "Create and delete recipe collections"
     },
     {
       "name": "plan_to_shop",
-      "description": "Turn recipes into one shopping list, scaled and combined, with a preview to approve first"
+      "description": "Turn recipes into one shopping list, scaled and combined, and preview it"
+    },
+    {
+      "name": "plan_to_shop_confirm",
+      "description": "Add an approved plan to the list and the meal plan"
     },
     {
       "name": "undo_last_change",
       "description": "Undo the most recent change made through this extension"
     }
   ],
-  "keywords": ["anylist", "shopping", "groceries", "recipes", "meal-planning"],
+  "keywords": [
+    "anylist",
+    "shopping",
+    "groceries",
+    "recipes",
+    "meal-planning"
+  ],
   "license": "ISC",
   "compatibility": {
-    "platforms": ["darwin", "win32", "linux"],
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
     "runtimes": {
       "node": ">=20.0.0"
     }

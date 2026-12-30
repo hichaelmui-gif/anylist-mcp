@@ -69,6 +69,8 @@ router.get("/.well-known/oauth-authorization-server", (req, res) => {
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none", "client_secret_post"],
     scopes_supported: ["mcp"],
+    // RFC 9207. ChatGPT refuses a response whose iss isn't exactly the issuer above.
+    authorization_response_iss_parameter_supported: true,
   });
 });
 
@@ -379,6 +381,7 @@ router.post("/oauth/consent", (req, res) => {
     const state = oauth.state;
     const url = new URL(redirectUri);
     url.searchParams.set("error", "access_denied");
+    url.searchParams.set("iss", baseUrl(req));
     if (state) url.searchParams.set("state", state);
     return res.redirect(url.toString());
   }
@@ -401,6 +404,7 @@ function issueCodeAndRedirect(req, res, userId, oauth) {
 
   const url = new URL(oauth.redirect_uri);
   url.searchParams.set("code", code);
+  url.searchParams.set("iss", baseUrl(req));
   if (oauth.state) url.searchParams.set("state", oauth.state);
   res.redirect(url.toString());
 }
@@ -415,7 +419,9 @@ export function requireBearerToken(req, res, next) {
   const auth = req.headers["authorization"] || "";
   if (!auth.startsWith("Bearer ")) {
     console.log(`[oauth] ANOMALOUS bearer missing/wrong auth header: method=${req.method} path=${req.path} auth=${auth ? "non-bearer" : "none"} ip=${req.ip}`);
-    res.setHeader("WWW-Authenticate", `Bearer realm="${baseUrl(req)}", resource_metadata="${baseUrl(req)}/.well-known/oauth-protected-resource"`);
+    // The metadata for the very address asked for: its "resource" must match that.
+    const resource = req.path === "/" ? "" : req.path;
+    res.setHeader("WWW-Authenticate", `Bearer realm="${baseUrl(req)}", resource_metadata="${baseUrl(req)}/.well-known/oauth-protected-resource${resource}"`);
     return res.status(401).json({ error: "unauthorized" });
   }
   const token = auth.slice(7);

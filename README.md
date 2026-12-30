@@ -8,7 +8,7 @@ Two deployment modes:
 
 ## Tools Overview
 
-The MCP server provides **5 domain-grouped tools** rather than 18+ individual ones:
+The MCP server provides **domain-grouped tools** rather than 18+ individual ones. Most come as a pair, one to look and one to change:
 
 - **shopping** — Manage shopping lists and items: add, check off, delete, organize by category and store, and browse favorites
 - **recipes** — Browse, create, and import recipes from URLs; includes ingredient and step parsing
@@ -22,7 +22,7 @@ These tools work together to enable typical workflows: browse or create recipes 
 
 ---
 
-> **This fork** adds a guided setup for an always-on Mac mini, login limits and other hardening, safer edits (working quantity changes, exact-name deletion and undo), and a tool that turns a week's recipes into one shopping list. See [docs/mac-mini.md](docs/mac-mini.md).
+> **This fork** adds a guided setup for an always-on Mac mini, login limits and other hardening, safer edits (working quantity changes, exact-name deletion and undo), and a tool that turns a week's recipes into one shopping list. It works with ChatGPT as well as Claude. See [docs/mac-mini.md](docs/mac-mini.md).
 
 ## Installation: Claude Desktop
 
